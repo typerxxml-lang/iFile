@@ -979,7 +979,7 @@ function freeGL(){
 }
 
 /* ------------------------------------------------------------ painter (2D) */
-var SKIP_BASE='.glass,.lgz-c,.lgz-o,script,style,canvas,video,iframe,.toast,.scrim,.swipe,#ilens,#ikb,.ish,#isb,.swt,.ifile-liquid-skin,.ifile-liquid-x,.ifile-liquid-glyph,.menu,.edge-top,.edge-bottom,.dlg,.wl,.gl,.pw';
+var SKIP_BASE='.glass,.lgz-c,.lgz-o,script,style,canvas,iframe,.toast,.scrim,.swipe,#ilens,#ikb,.ish,#isb,.swt,.ifile-liquid-skin,.ifile-liquid-x,.ifile-liquid-glyph,.menu,.edge-top,.edge-bottom,.dlg,.wl,.gl,.pw';
 var SKIP_CONT=',.dock,.topbar,.nbar';
 var ISSCROLL=/(auto|scroll|overlay)/;
 var imgCache={},svgCache={},SL=180,M=44,ZY=140;
@@ -1057,7 +1057,7 @@ function makeGrad(c,str,x,y,w,h){
 function fontOf(cs){return cs.fontStyle+' '+cs.fontWeight+' '+cs.fontSize+' '+cs.fontFamily}
 var rng=null;
 var SKIP_CLS={'glass':1,'lens':1,'lgz-c':1,'lgz-o':1,'toast':1,'scrim':1,'swipe':1,'ish':1,'swt':1,'ifile-liquid-skin':1,'ifile-liquid-x':1,'ifile-liquid-glyph':1,'menu':1,'edge-top':1,'edge-bottom':1,'dlg':1,'wl':1,'gl':1,'pw':1};
-var SKIP_TAG={'SCRIPT':1,'STYLE':1,'CANVAS':1,'VIDEO':1,'IFRAME':1};
+var SKIP_TAG={'SCRIPT':1,'STYLE':1,'CANVAS':1,'IFRAME':1};
 function isSkipEl(el,inc){
   if(SKIP_TAG[el.tagName])return true;
   if(el.id==='ilens'||el.id==='isb'||el.id==='ikb')return true;
@@ -1120,6 +1120,12 @@ function collect(root,R0,ops,skipSel){
     if(tag==='IMG'){
       var src=imgSource(el);
       if(src&&w>0&&h>0)ops.push({t:'img',im:src,x:r.left,y:r.top,w:w,h:h,r:rd,a:al,sc:sc,clip:myClip,fit:cs.objectFit});
+    }else if(tag==='VIDEO'){
+      /* real video frame in the backdrop snapshot: glass over a video
+         (center control, X) refracts the actual frame, never a black box */
+      if(w>0&&h>0&&el.readyState>=2&&el.videoWidth>0)
+        ops.push({t:'img',im:el,x:r.left,y:r.top,w:w,h:h,r:rd,a:al,sc:sc,clip:myClip,fit:cs.objectFit});
+      else if(w>0&&h>0&&el.poster){var pc=corsImg(el.poster);if(pc.ok&&!pc.bad)ops.push({t:'img',im:pc.img,x:r.left,y:r.top,w:w,h:h,r:rd,a:al,sc:sc,clip:myClip,fit:cs.objectFit})}
     }else if(tag==='svg'||tag==='SVG'){
       if(w>0&&h>0){var im=svgImg(el,cs);if(im)ops.push({t:'svg',im:im,x:r.left,y:r.top,w:w,h:h,a:al,sc:sc,clip:myClip})}
     }else if(tag==='INPUT'||tag==='TEXTAREA'){
@@ -1176,7 +1182,7 @@ function drawOp(c,o){
   else if(t==='grad'){var g=makeGrad(c,o.g,o.x,o.y,o.w,o.h);if(g){c.fillStyle=g;rrPath(c,o.x,o.y,o.w,o.h,o.r);c.fill()}}
   else if(t==='bd'){c.strokeStyle=o.c;c.lineWidth=o.bw;rrPath(c,o.x+o.bw/2,o.y+o.bw/2,o.w-o.bw,o.h-o.bw,o.r.map(function(v){return Math.max(0,v-o.bw/2)}));c.stroke()}
   else if(t==='img'){
-    var im=o.im,iw=im.naturalWidth||im.width,ih=im.naturalHeight||im.height;
+    var im=o.im,iw=im.naturalWidth||im.videoWidth||im.width,ih=im.naturalHeight||im.videoHeight||im.height;
     if(iw&&ih){
       rrPath(c,o.x,o.y,o.w,o.h,o.r||[0,0,0,0]);c.clip();
       var dx=o.x,dy=o.y,dw=o.w,dh=o.h;
@@ -1306,7 +1312,9 @@ var AUTO=[
   ['.scrim.pv',{k:'blur',px:18,sat:1.25}],
   ['.pk:not(.ghost)',{k:'blur',px:16,sat:1.8}],
   ['.qx',{k:'blur',px:8,sat:1}],
-  ['.swt',{k:'glass',bz:.5,disp:.5,blur:.5,sat:1.5,br:1.04,sw:1}]
+  ['.swt',{k:'glass',bz:.5,disp:.5,blur:.5,sat:1.5,br:1.04,sw:1}],
+  ['#ikb',{k:'glass',bz:.47,disp:.42,blur:.8,sat:1.5,br:1.04}],
+  ['#ikb-pop',{k:'glass',bz:.47,disp:.42,blur:.8,sat:1.8,br:1.05}]
 ];
 function lensOn(el){var t=el.closest&&el.closest('.tabs');return el.classList.contains('lift')||el.classList.contains('mv')||(t&&t.classList.contains('press'))}
 function defOpts(el){
@@ -1412,6 +1420,7 @@ function render(s,r){
     var b0=o.blur==null?.6:o.blur,a=b0*gv/18,ex=Math.max(0,gv-18)*.35;
     a*=3.4;blur=Math.sqrt(a*a+ex*ex);sat=(o.sat||1.8)*adv.sat/100;br=(o.br||1.05)*adv.br/100;
     if(plain){blur=gv;sat=1.45;br=1}
+    if(el.classList&&el.classList.contains('if-sheet'))blur=Math.max(blur,6*(gv/18));
   }
   var rv=cs.borderTopLeftRadius||'0',rad=parseFloat(rv);
   if(rv.indexOf('%')>0)rad=parseFloat(rv)/100*m;if(isNaN(rad))rad=0;
@@ -1475,7 +1484,8 @@ function tick(){
   var fin=wasBusy&&!animBusy;wasBusy=animBusy;
   /* صفر تأجيل: أي تغيير محتوى أو سكرول أو أنيميشن أو كتابة = إعادة التقاط في نفس الفريم،
      وكل سطح ظاهر يُرسم في نفس الفريم. الدقة الداخلية هي التي تتنازل عند الضغط، لا الفريمات */
-  var recap=bandDirty||scrollDirty||animBusy||fin;
+  var vidPlaying=false;try{var vv=D.querySelector('.if-media-page video');vidPlaying=!!(vv&&!vv.paused&&!vv.ended&&vv.readyState>=2)}catch(e){}
+  var recap=bandDirty||scrollDirty||animBusy||fin||vidPlaying;
   bandDirty=false;scrollDirty=false;
   if(recap)for(i=0;i<bands.length;i++)bands[i].dirty=true;
   if(!recap){
@@ -1563,7 +1573,7 @@ function scanTree(root){
 LGX.scan=function(){scanTree(D.body)};
 
 /* -------------------------------------------------------------- observers */
-var GLASSY='.glass,.dock,.topbar,.nbar,.menu,.swt,.sw,.toast,#ilens,#ikb,.lgz-c,.lgz-o,.ifile-liquid-skin,.ifile-liquid-x,.ifile-liquid-glyph,.scrim,.ish,#isb,.dlg,.wl,.gl,.edge-top,.edge-bottom';
+var GLASSY='.glass,.dock,.topbar,.nbar,.menu,.swt,.sw,.toast,#ilens,#ikb,#ikb-pop,.if-sheet,.if-center-play,.lgz-c,.lgz-o,.ifile-liquid-skin,.ifile-liquid-x,.ifile-liquid-glyph,.scrim,.ish,#isb,.dlg,.wl,.gl,.edge-top,.edge-bottom';
 function inGlassy(n){var e=n&&(n.nodeType===1?n:n.parentElement);return !!(e&&e.closest&&e.closest(GLASSY))}
 function onMut(list){
   var content=false,i,j;
@@ -1673,7 +1683,7 @@ trash=trash.filter(function(x){var ok=Date.now()-x.del<(parseInt(((store.get('lg
 var saveT=0;
 function save(){clearTimeout(saveT);saveT=setTimeout(function(){store.set('lg-docItems-v1',docItems);store.set('lg-trash-v1',trash)},250)}
 var cfg=Object.assign({theme:'auto',refract:true,gb:18,gt:70,motion:true,size:1,accent:'yellow',preview:true,showFolder:true,groups:true,view:'grid',haptics:true,spell:true,showStats:true,liquidIOS27:false,smooth:false,ikb:true,font:'plex',lh:'1.75',dir:'rtl',trashDays:'30'},store.get('lg-cfg-v1',{}));
-var IFILE_VER='1.200.01';window.IFILE_VER=IFILE_VER;
+var IFILE_VER='1.200.02';window.IFILE_VER=IFILE_VER;
 var S={tab:null,sort:'date',q:'',folder:'all',open:null};
 var byId=function(id){for(var i=0;i<docItems.length;i++)if(docItems[i].id===id)return docItems[i]};
 /* archived docItems stay in `docItems` (flag n.archived) so sync, export and import keep working; every normal list uses live() */
@@ -2099,9 +2109,9 @@ function sqAll(){SQCAP.forEach(function(c){qa(c[0]).forEach(function(el){
 var sqT=0;function sqSoon(){if(!sqT)sqT=requestAnimationFrame(function(){sqT=0;sqAll()})}
 /* ---------- legal ---------- */
 var DOCS={
-privacy:['سياسة الخصوصية','<p>آخر تحديث: 30 ديسمبر 2026 · الإصدار 1.200.01</p><h3>مقدمة</h3><p>iFile مدير ملفات عربي بتصميم Liquid Glass يعمل على جهازك. يفتح iFile مباشرة على ملفاتك: ملفاتك وإعداداتك تبقى على جهازك، ولا تُرسل إلى أي خادم تابع لنا.</p><h3>أين تُحفظ ملفاتك؟</h3><p>في نسخة أندرويد يتصفح iFile ملفات جهازك بعد منحك إذن الوصول، ولا ينسخها إلى مكان آخر. في نسخة الويب تُحفظ الملفات التي ترفعها داخل تخزين المتصفح المحلي (IndexedDB) على جهازك فقط، وحذف بيانات الموقع من المتصفح يحذفها.</p><h3>الأذونات</h3><p>إذن الوصول للملفات يُستخدم فقط لعرض ملفاتك وفتحها وتنظيمها بناءً على طلبك. لا يقرأ iFile ملفاتك في الخلفية ولا يشاركها مع أي طرف.</p><h3>المشاركة والتصدير</h3><p>عند مشاركة ملف أو تصدير نسخة احتياطية أنت من يختار الوجهة. النسخة الاحتياطية ملف JSON واحد باسم iFile-backup.json يحتوي ملفاتك بصيغة مضمّنة؛ احفظه في مكان آمن لأنه نسخة كاملة من بياناتك.</p><h3>التحليلات والإعلانات</h3><p>لا يحتوي iFile على إعلانات ولا أدوات تتبع ولا تحليلات استخدام.</p><h3>الأطفال</h3><p>التطبيق لا يجمع بيانات من أي مستخدم، بمن فيهم الأطفال.</p><h3>التعديلات</h3><p>قد نحدّث هذه السياسة، وسيظهر تاريخ آخر تحديث في أعلاها.</p>'],
-terms:['بنود الاستخدام','<p>آخر تحديث: 30 ديسمبر 2026 · الإصدار 1.200.01</p><h3>القبول</h3><p>باستخدامك iFile فإنك توافق على هذه البنود. إن لم توافق فلا تستخدم التطبيق.</p><h3>الاستخدام</h3><p>iFile أداة لإدارة ملفاتك على جهازك: تصفح وفتح وتنظيم وضغط وفك ضغط ومشاركة. أنت المسؤول عن ملفاتك وعن أي حذف أو نقل أو تعديل تقوم به داخل التطبيق، وعن الاحتفاظ بنسخ احتياطية من ملفاتك المهمة.</p><h3>البيانات</h3><p>بياناتك على جهازك فقط ولا تغادره. حذف التطبيق أو بيانات الموقع قد يحذف ملفات نسخة الويب المحلية نهائيًا.</p><h3>المحتوى</h3><p>ملفاتك ملكك وحدك، ولا ندّعي أي حق فيها. لا تستخدم التطبيق بما يخالف القانون أو حقوق الآخرين.</p><h3>إخلاء المسؤولية</h3><p>يُقدَّم التطبيق كما هو دون أي ضمانات، ولا نتحمل مسؤولية أي فقدان للبيانات أو أضرار ناتجة عن استخدامه.</p><h3>التعديلات</h3><p>قد نعدّل هذه البنود، واستمرارك في الاستخدام يعني قبول النسخة المحدّثة.</p>']};
-var APP_VER='1.200.01';
+privacy:['سياسة الخصوصية','<p>آخر تحديث: 30 ديسمبر 2026 · الإصدار 1.200.02</p><h3>مقدمة</h3><p>iFile مدير ملفات عربي بتصميم Liquid Glass يعمل على جهازك. يفتح iFile مباشرة على ملفاتك: ملفاتك وإعداداتك تبقى على جهازك، ولا تُرسل إلى أي خادم تابع لنا.</p><h3>أين تُحفظ ملفاتك؟</h3><p>في نسخة أندرويد يتصفح iFile ملفات جهازك بعد منحك إذن الوصول، ولا ينسخها إلى مكان آخر. في نسخة الويب تُحفظ الملفات التي ترفعها داخل تخزين المتصفح المحلي (IndexedDB) على جهازك فقط، وحذف بيانات الموقع من المتصفح يحذفها.</p><h3>الأذونات</h3><p>إذن الوصول للملفات يُستخدم فقط لعرض ملفاتك وفتحها وتنظيمها بناءً على طلبك. لا يقرأ iFile ملفاتك في الخلفية ولا يشاركها مع أي طرف.</p><h3>المشاركة والتصدير</h3><p>عند مشاركة ملف أو تصدير نسخة احتياطية أنت من يختار الوجهة. النسخة الاحتياطية ملف JSON واحد باسم iFile-backup.json يحتوي ملفاتك بصيغة مضمّنة؛ احفظه في مكان آمن لأنه نسخة كاملة من بياناتك.</p><h3>التحليلات والإعلانات</h3><p>لا يحتوي iFile على إعلانات ولا أدوات تتبع ولا تحليلات استخدام.</p><h3>الأطفال</h3><p>التطبيق لا يجمع بيانات من أي مستخدم، بمن فيهم الأطفال.</p><h3>التعديلات</h3><p>قد نحدّث هذه السياسة، وسيظهر تاريخ آخر تحديث في أعلاها.</p>'],
+terms:['بنود الاستخدام','<p>آخر تحديث: 30 ديسمبر 2026 · الإصدار 1.200.02</p><h3>القبول</h3><p>باستخدامك iFile فإنك توافق على هذه البنود. إن لم توافق فلا تستخدم التطبيق.</p><h3>الاستخدام</h3><p>iFile أداة لإدارة ملفاتك على جهازك: تصفح وفتح وتنظيم وضغط وفك ضغط ومشاركة. أنت المسؤول عن ملفاتك وعن أي حذف أو نقل أو تعديل تقوم به داخل التطبيق، وعن الاحتفاظ بنسخ احتياطية من ملفاتك المهمة.</p><h3>البيانات</h3><p>بياناتك على جهازك فقط ولا تغادره. حذف التطبيق أو بيانات الموقع قد يحذف ملفات نسخة الويب المحلية نهائيًا.</p><h3>المحتوى</h3><p>ملفاتك ملكك وحدك، ولا ندّعي أي حق فيها. لا تستخدم التطبيق بما يخالف القانون أو حقوق الآخرين.</p><h3>إخلاء المسؤولية</h3><p>يُقدَّم التطبيق كما هو دون أي ضمانات، ولا نتحمل مسؤولية أي فقدان للبيانات أو أضرار ناتجة عن استخدامه.</p><h3>التعديلات</h3><p>قد نعدّل هذه البنود، واستمرارك في الاستخدام يعني قبول النسخة المحدّثة.</p>']};
+var APP_VER='1.200.02';
 function aboutDoc(){
   return [L('عن iFile','About iFile'),
     '<p>'+L('iFile مدير ملفات عربي أنيق بتصميم Liquid Glass: تصفّح ملفاتك وافتحها ونظّمها واضغطها وشاركها، وكل شيء يبقى على جهازك.','iFile is an elegant Arabic file manager with a Liquid Glass design: browse, open, organize, zip and share your files — everything stays on your device.')+'</p>'+
@@ -2314,7 +2324,7 @@ function glassImpl(el,o){
     if(window.LGX&&LGX.active){el.style.backdropFilter='';el.style.webkitBackdropFilter='';return}
     var gv=gbv(),a=b0*gv/18,ex=Math.max(0,gv-18)*.35,sb=Math.sqrt(a*a+ex*ex);
     /* الضبابية أولًا ثم الانكسار: المتصفح يعكس حواف الخلفية عند الـ blur، فلا يصير تلاشي في الأطراف */
-    var A=adv(),v=(cfg.refract&&canRefract&&g.ok)?''+'url(#'+id+') saturate('+(A.sat===100?sat:+(sat*A.sat/100).toFixed(3))+') brightness('+(A.br===100?br:+(br*A.br/100).toFixed(3))+')':'';
+    var A=adv(),v=(cfg.refract&&canRefract&&g.ok)?(o.blurPx?'blur('+o.blurPx+'px) ':'')+'url(#'+id+') saturate('+(A.sat===100?sat:+(sat*A.sat/100).toFixed(3))+') brightness('+(A.br===100?br:+(br*A.br/100).toFixed(3))+')':'';
     el.style.backdropFilter=v;el.style.webkitBackdropFilter=v;
   };
   g.build=function(){
@@ -4210,7 +4220,7 @@ var ENX={
 'تفعيل Liquid Glass':'Enable Liquid Glass','عند الإيقاف تتحول الأسطح إلى شفافية عادية':'When off, surfaces become plain transparency','الضبابية':'Blur','الشفافية':'Transparency','وضع الشفافية لا يدعم الحركة الزنبركية، ولا يطبّق انكسار الضوء وتأثير الفقاعة عند اللمس.':'Transparency mode doesn’t support spring motion, light refraction or the touch bubble effect.',
 'أهلاً بك':'Welcome','ملف جديد':'New docItem','رجوع':'Back','العنوان':'Title','ابدأ الكتابة…':'Start writing…','القائمة':'Menu','شريط تنسيق النص':'Text formatting toolbar','تنسيق النص':'Text formatting','قائمة مهام':'Task list','تم':'Done','اختيار صور':'Choose images','اختيار ملفات':'Choose files','استيراد نسخة احتياطية':'Import backup','حذف':'Delete','شخصي':'Personal','العمل':'Work','أفكار':'Ideas','المشتريات':'Shopping','الدراسة':'Study','الصحة':'Health','السفر':'Travel','المالية':'Finance','كل الملفات':'All docItems','المثبتة':'Pinned','ملفات المهام':'Task docItems','المحذوفة مؤخرًا':'Recently deleted','أمس':'Yesterday','اليوم':'Today','آخر 7 أيام':'Last 7 days','آخر 30 يومًا':'Last 30 days','أقدم':'Oldest','لا توجد ملفات':'No docItems yet','لا يوجد نص إضافي':'No additional text','المتصفح لا يتيح IndexedDB':'This browser does not support IndexedDB','تم نسخ النص':'Text copied','تعذّر النسخ':'Could not copy','ملف':'File','صورة':'Image','فتح':'Open','حذف المرفق':'Delete attachment','أصفر':'Yellow','برتقالي':'Orange','أحمر':'Red','بنفسجي':'Purple','أزرق':'Blue','أخضر':'Green','ملف سريع':'Quick docItem','سياسة الخصوصية':'Privacy policy','بنود الاستخدام':'Terms of use','اسم المجلد الجديد':'New folder name','تم إنشاء المجلد':'Folder created','تم إفراغ المحذوفة':'Recently Deleted emptied','ملف مقفل':'Locked docItem','ملف':'DocItem','مثبتة':'Pinned','مهام':'Tasks','نتائج البحث':'Search results','مجلد جديد':'New folder','أسود / أبيض':'Black / White','أزرق فاتح':'Light blue','أصفر (الافتراضي)':'Yellow (default)','ودجات':'Widgets','قائمة':'List','صغير':'Small','وسط':'Medium','كبير':'Large','نظام':'System','سيريف':'Serif','مضغوط':'Compact','عادي':'Normal','مريح':'Relaxed','يمين':'Right','خفيف':'Light','سريع':'Fast','آمن':'Secure','تثبيت التطبيق على الشاشة الرئيسية':'Install app on home screen','تصدير نسخة احتياطية (JSON)':'Export backup (JSON)','إفراغ المحذوفة مؤخرًا':'Empty Recently Deleted','عن هذا التطبيق':'About this app','دليل الاستخدام':'User guide','اللغة':'Language','المطور':'Developer','إغلاق الملف':'Close docItem','ملفات سريعة':'Quick docItems','أُغلقت الملف السريعة':'Quick docItem closed','حدّد ملف أولًا':'Select a docItem first','السابق':'Previous','التالي':'Next','إغلاق':'Close','لا نتائج':'No results','تسجيل الخروج':'Sign out','العربية':'Arabic','المزيد':'More','إلغاء':'Cancel','بحث':'Search','النظام':'System','تلقائي':'Auto','فاتح':'Light','داكن':'Dark','أسود أو أبيض حسب الوضع':'Black or white depending on appearance','عرض ودجات':'Widget view','عرض قائمة':'List view','الأحدث تعديلًا':'Recently edited','الأقدم أولًا':'Oldest first','حسب العنوان':'By title','الأطول أولًا':'Longest first','تحديد ملفات':'Select docItems','ملف من قالب…':'DocItem from template…','إعادة تسمية':'Rename','اسم المجلد':'Folder name','حذف المجلد':'Delete folder','تراجع':'Undo','إعادة':'Redo','إدراج التاريخ':'Insert date','إرفاق صورة':'Attach image','إرفاق ملف':'Attach file','عريض':'Bold','مائل':'Italic','تسطير':'Underline','شطب':'Strikethrough','نقاط':'Bullets','ترقيم':'Numbering','مهمة':'Task','دائرة':'Circle','عنوان':'Heading','اقتباس':'Quote','تمييز أصفر':'Yellow highlight','صندوق نص':'Text box','خلفية زرقاء':'Blue background','خلفية وردية':'Pink background','خط صغير':'Small text','خط كبير':'Large text','محاذاة يمين':'Align right','توسيط':'Center','مسح التنسيق':'Clear formatting','مربع مهمة':'Task checkbox','قائمة نقطية':'Bulleted list','قائمة مرقمة':'Numbered list','تم تغيير اللون':'Color changed','بدون لون':'No color','تم إنشاء نسخة':'Copy created','مشاركة':'Share','نسخ النص':'Copy text','إلغاء التثبيت':'Unpin','تثبيت الملف':'Pin docItem','تم التثبيت':'Pinned','أُلغي التثبيت':'Unpinned','نقل إلى مجلد…':'Move to folder…','تصدير كملف نصي':'Export as text file','تكرار الملف':'Duplicate docItem','بحث في الملف':'Find in docItem','إدراج التاريخ والوقت':'Insert date & time','إزالة القفل':'Unlock docItem','قفل الملف':'Lock docItem','استعادة':'Restore','تمت الاستعادة':'Restored','حذف نهائي':'Delete permanently','تم الحذف نهائيًا':'Permanently deleted','أعد إدخال الرمز':'Enter the passcode again','للتأكيد':'to confirm','الرمزان غير متطابقين':'Passcodes do not match','أنشئ رمز القفل':'Create a passcode','الرمز غير صحيح':'Incorrect passcode','أدخل رمز الملف':'Enter docItem passcode','تم قفل الملف':'DocItem locked','أدخل الرمز لإزالة القفل':'Enter passcode to unlock','تمت إزالة القفل':'DocItem unlocked','أمس':'Yesterday','سهرة سعيدة':'Good evening','صباح الخير':'Good morning','نهارك سعيد':'Have a great day','مساء الخير':'Good evening','قائمة تسوق':'Shopping list','الخضار والفواكه':'Fruits & vegetables','الحليب والبيض':'Milk & eggs','الخبز':'Bread','أغراض أخرى':'Other items','خطة اليوم':'Today’s plan','أهم المهام':'Top priorities','المهمة الأولى':'Task one','المهمة الثانية':'Task two','المهمة الثالثة':'Task three','يوميات':'Journal','كيف كان يومي؟':'How was my day?','ما الذي أنا ممتن له؟':'What am I grateful for?','ما الذي تعلمته؟':'What did I learn?','ملفات اجتماع':'Meeting docItems','الحضور':'Attendees','النقاط الرئيسية':'Key points','المتابعة':'Follow-up','مهمة للمتابعة':'Follow-up task','العربية':'Arabic','الأرشيفات':'Archives','أرشفة الملف':'Archive docItem','أرشفة':'Archive','إلغاء الأرشفة':'Unarchive','نُقلت إلى الأرشيفات':'Moved to Archives','أُعيدت إلى الملفات':'Moved back to DocItems','لا توجد ملفات مؤرشفة':'No archived docItems','أرشف أي ملف من قائمتها':'Archive any docItem from its menu',' · اضغط مطولًا على ملف لإلغاء أرشفتها':' · Press and hold a docItem to unarchive it'
 ,
-"إلغاء":"Cancel","رجوع":"Back","العنوان":"Title","ابدأ الكتابة…":"Start writing…","شريط تنسيق النص":"Text formatting toolbar","تنسيق النص":"Text formatting","حجم الخط":"Font size","تثبيت":"Pin","تم":"Done","اختيار صور":"Choose images","اختيار ملفات":"Choose files","استيراد نسخة احتياطية":"Import backup","حذف":"Delete","كل الملفات":"All docItems","المثبتة":"Pinned","ملفات المهام":"Task docItems","المحذوفة مؤخرًا":"Recently deleted","أمس":"Yesterday"," في ":" at ","اليوم":"Today","آخر 7 أيام":"Last 7 days","آخر 30 يومًا":"Last 30 days","أقدم":"Oldest","لا توجد ملفات":"No docItems yet","ملف واحدة":"1 docItem","ملفان":"2 docItems"," ملفات":" docItems"," ملف":" docItem","مرفق واحد":"1 attachment"," مرفقات":" attachments","لا يوجد نص إضافي":"No additional text","المتصفح لا يتيح IndexedDB":"This browser does not support IndexedDB","تعذّر تجهيز قاعدة الملفات":"Could not initialize file storage","مساحة تخزين الموقع ممتلئة":"Site storage is full","تعذّر فتح قاعدة الملفات":"Could not open the file database","قاعدة الملفات مشغولة في تبويب آخر؛ أغلق تبويبات الموقع وافتحه مجددًا":"File database is busy in another tab. Close other tabs of this site and reopen it.","تعذّر الوصول إلى تخزين المتصفح":"Could not access browser storage","رفضت قاعدة البيانات حفظ الملف":"The database rejected the file save","فشلت معاملة تخزين الملف":"File storage transaction failed","أُلغيت عملية تخزين الملف":"File storage was canceled","تعذّر بدء عملية التخزين":"Could not start storage operation","تعذّر فتح قاعدة تخزين الصور":"Could not open the image storage database","تعذّر استرجاع الصورة من التخزين":"Could not retrieve image from storage","قاعدة تخزين الصور غير موجودة":"Image storage database not found","فشل قراءة ملف الصورة":"Could not read image file","فشلت قراءة الصورة":"Image read failed","أُلغيت قراءة الصورة":"Image read was canceled","تم نسخ النص":"Text copied","تعذّر النسخ":"Could not copy","تعذّر عرض الصورة؛ أعد إرفاقها إذا كان ملفها غير موجود في التخزين":"Could not display image. Reattach it if its file is missing from storage.","ملف الصورة غير موجود في التخزين المحلي؛ لم يُحذف المرفق":"Image file is missing from local storage. Attachment was not deleted.","ملف":"File","صورة":"Image","فشل حفظ الصورة في قاعدة البيانات":"Could not save image to database","قاعدة تخزين الصور لا تحتوي على مخزن الملفات":"Image storage database has no file store","رفضت قاعدة البيانات حفظ الصورة":"Database rejected the image save","فشلت معاملة حفظ الصورة":"Image save transaction failed","أُلغيت معاملة حفظ الصورة":"Image save transaction was canceled","افتح الملف أولًا ثم اختر إرفاق صورة":"Open a docItem first, then choose Attach image","لم يتم اختيار صورة مدعومة؛ اختر صورة من المعرض":"No supported image selected. Choose an image from your gallery.","فشل حفظ الصورة":"Image save failed","ما انحفظت الصورة: ":"Image was not saved: ","تعذّر حفظها":"Could not save it","تعذّر حفظ بعض الصور: ":"Could not save some images: ","؛ السبب: ":"; reason: ","خطأ غير معروف":"Unknown error","فشل حفظ الصورة: ":"Image save failed: ","تعذّر استخدام تخزين الملفات في هذا السياق؛ جرّب تحديث الصفحة.":"File storage is unavailable in this context. Try refreshing the page.","جارٍ تجهيز ":"Preparing "," مرفق…":" attachment…","تم حفظ المرفق وإضافته لنهاية الملف":"Attachment saved and added to the end of the docItem","أُضيف ":"Added "," وتعذّر حفظ ":" but could not save "," ملف":" file","فشل حفظ الملف: ":"Could not save file: ","سبب غير معروف؛ أعد تحميل الصفحة وجرب مرة أخرى":"Unknown error. Reload the page and try again","تمت إضافة ":"Added "," مرفق":" attachment","فتح":"Open","حذف المرفق":"Delete attachment","تعذّر فتح الملف":"Could not open file","أصفر":"Yellow","برتقالي":"Orange","أحمر":"Red","بنفسجي":"Purple","أزرق":"Blue","أخضر":"Green","ملف سريع":"Quick docItem","<span>مقفلة</span></div>":"<span>Locked</span></div>","سياسة الخصوصية":"Privacy policy","بنود الاستخدام":"Terms of use","اسم المجلد الجديد":"New folder name","تم إنشاء المجلد":"Folder created","حذف ":"Delete "," ملف نهائيًا؟":" docItem permanently?","تم إفراغ المحذوفة":"Recently Deleted emptied","مثبتة":"Pinned","مهام":"Tasks","نتائج البحث":"Search results","لا توجد نتائج لـ «":"No results for “","ابدأ بأول ملف<br>اضغط زر الكتابة بالأسفل":"Create your first docItem<br>Tap the compose button below","المجلدات":"Folders","على جهازي":"On my device","مجلد جديد":"New folder"," مجلدات · ":" folders · ","أسود / أبيض":"Black / White","أزرق فاتح":"Light blue","أسود أو أبيض حسب الوضع":"Black or white depending on appearance","أصفر (الافتراضي)":"Yellow (default)","الإعدادات":"Settings","الثيم":"Theme","لون التطبيق":"App color","المظهر":"Appearance","النمط":"Style","تلقائي":"Auto","فاتح":"Light","داكن":"Dark","صغير":"Small","وسط":"Medium","كبير":"Large","العرض":"Display","شكل الملفات":"DocItem layout","ودجات":"Widgets","قائمة":"List","معاينة النص":"Text preview","إظهار سطر من الملف تحت العنوان":"Show a line from the docItem below its title","اسم المجلد":"Folder name","وعدّاد المهام داخل القائمة":"Show folder name and task count in the list","تجميع حسب التاريخ":"Group by date","اليوم، أمس، آخر 7 أيام…":"Today, yesterday, last 7 days…","الكتابة":"Writing","المدقق الإملائي":"Spell check","تسطير الكلمات الخاطئة أثناء الكتابة":"Underline misspelled words while typing","إحصائيات الملف":"DocItem statistics","إعدادات الملف":"DocItem settings","عدد الكلمات والحروف أعلى الملف":"Show word and character counts above the docItem","عدد الكلمات والحروف أعلى المحرر":"Show word and character counts above the editor","أخرى":"Other","خط الملفات":"DocItem font","النظام":"System","سيريف":"Serif","تباعد الأسطر":"Line spacing","مضغوط":"Compact","عادي":"Normal","مريح":"Relaxed","اتجاه الكتابة":"Writing direction","يمين":"Right","عام":"General","الاهتزاز عند اللمس":"Haptic feedback","اهتزاز خفيف على أجهزة أندرويد":"Gentle vibration on Android devices","الحذف النهائي بعد (يوم)":"Permanently delete after (days)","الزجاج":"Glass","انكسار الضوء الحقيقي":"Realistic light refraction","يعمل على متصفحات كروم وأندرويد":"Works in Chrome and Android browsers","الحركة والتأثيرات":"Motion and effects","وضع توفير الطاقة":"Power saving mode","استخدمه إذا كان التطبيق ضعيف الأداء":"Use this if the app runs slowly","إحصائياتك":"Your statistics","الملفات":"DocItems","إجمالي الكلمات":"Total words","إجمالي الأحرف":"Total characters","متوسط الكلمات للملف":"Average words per docItem","المهام المنجزة":"Completed tasks"," من ":" of ","أيام متتالية من الكتابة":"Writing streak (days)","أقدم ملف":"Oldest docItem","البيانات":"Data","تثبيت التطبيق على الشاشة الرئيسية":"Install app on home screen","حول التطبيق":"About the app","عن هذا التطبيق":"About this app",">iFile · نسخة 1.200.01 · يعمل بدون إنترنت<br>تُحذف الملفات المحذوفة نهائيًا بعد ":">iFile · Version 1.200.01 · Works offline<br>Deleted docItems are permanently removed after "," يومًا</div>":" days</div>","تم تجهيز النسخة الاحتياطية":"Backup is ready","تعذّر التصدير":"Export failed","لا توجد ملفات محذوفة":"No deleted docItems","لا توجد ملفات في هذا المجلد":"No docItems in this folder"," · اضغط على ملف للاستعادة":" · Tap a docItem to restore","عرض ودجات":"Widget view","عرض قائمة":"List view","الأحدث تعديلًا":"Recently edited","الأقدم أولًا":"Oldest first","حسب العنوان":"By title","الأطول أولًا":"Longest first","تحديد ملفات":"Select docItems","ملف من قالب…":"New docItem from template…","إعادة تسمية":"Rename","حذف المجلد":"Delete folder","حذف المجلد؟ ستنتقل ملفاته إلى «شخصي».":"Delete folder? Its docItems will be moved to “Personal”."," كلمة · ":" words · "," حرف · ":" characters · "," د قراءة":" min read"," · مهام ":" · tasks ","تراجع":"Undo","إعادة":"Redo","إدراج التاريخ":"Insert date","إرفاق صورة":"Attach image","تعذّر فتح اختيار الصور؛ اضغط إرفاق صورة مرة أخرى":"Could not open image picker. Tap Attach image again.","إرفاق ملف":"Attach file","تعذّر فتح اختيار الملفات؛ حدّث الصفحة وجرب مرة أخرى":"Could not open file picker. Refresh the page and try again.","عريض":"Bold","مائل":"Italic","تسطير":"Underline","شطب":"Strikethrough","نقاط":"Bullets","ترقيم":"Numbering","مهمة":"Task","دائرة":"Circle","عنوان":"Heading","اقتباس":"Quote","تمييز أصفر":"Yellow highlight","صندوق نص":"Text box","خلفية زرقاء":"Blue background","خلفية وردية":"Pink background","خط صغير":"Small font","خط كبير":"Large font","محاذاة يمين":"Align right","توسيط":"Center","مسح التنسيق":"Clear formatting","مربع مهمة":"Task checkbox","قائمة نقطية":"Bulleted list","قائمة مرقمة":"Numbered list","نُقلت إلى المحذوفة مؤخرًا":"Moved to Recently Deleted","نُقلت إلى ":"Moved to ","تم تغيير اللون":"Color changed","بدون لون":"No color"," (نسخة)":" (copy)","تم إنشاء نسخة":"Copy created","مشاركة":"Share","نسخ النص":"Copy text","إغلاق وحذف":"Close and delete","إلغاء التثبيت":"Unpin","تثبيت الملف":"Pin docItem","تم التثبيت":"Pinned","أُلغي التثبيت":"Unpinned","لون الودجت…":"Widget color…","نقل إلى مجلد…":"Move to folder…","تصدير كملف نصي":"Export as text file","تكرار الملف":"Duplicate docItem","بحث في الملف":"Find in docItem","إدراج التاريخ والوقت":"Insert date and time","إزالة القفل":"Unlock docItem","قفل الملف":"Lock docItem","استعادة":"Restore","تمت الاستعادة":"Restored","حذف نهائي":"Delete permanently","تم الحذف نهائيًا":"Permanently deleted","انتظر قليلًا ثم حاول مجددًا":"Wait a moment and try again","أعد إدخال الرمز":"Enter the passcode again","للتأكيد":"to confirm","الرمزان غير متطابقين":"Passcodes do not match","أنشئ رمز القفل":"Create a passcode","الرمز غير صحيح":"Incorrect passcode","محاولات كثيرة، انتظر 30 ثانية":"Too many attempts. Wait 30 seconds.","أدخل رمز الملف":"Enter docItem passcode","ملف مقفل":"Locked docItem","4 أرقام لحماية هذه الملف":"4 digits to protect this docItem","تم قفل الملف":"DocItem locked","أدخل الرمز لإزالة القفل":"Enter passcode to unlock","تمت إزالة القفل":"DocItem unlocked","تعذّر فتح الملف. جرّب مرة أخرى.":"Could not open docItem. Try again.","افتح ملف أولاً، ثم أرفق الصور والملفات":"Open a docItem first, then attach images or files","تعذّرت إضافة المرفق: ":"Could not add attachment: ","تم استيراد ":"Imported ","ملف غير صالح":"Invalid file","تم تجهيز الملف النصي":"Text file is ready","سهرة سعيدة":"Have a lovely evening","صباح الخير":"Good morning","نهارك سعيد":"Have a nice day","مساء الخير":"Good evening","قائمة تسوق":"Shopping list","قائمة التسوق":"Shopping list","الخضار والفواكه":"Produce","الحليب والبيض":"Milk and eggs","الخبز":"Bread","أغراض أخرى":"Other items","خطة اليوم":"Today’s plan","خطة اليوم · ":"Today’s plan · ","أهم المهام":"Top priorities","المهمة الأولى":"First task","المهمة الثانية":"Second task","المهمة الثالثة":"Third task","يوميات":"Journal","كيف كان يومي؟":"How was my day?","ما الذي أنا ممتن له؟":"What am I grateful for?","ما الذي تعلمته؟":"What did I learn?","ملفات اجتماع":"Meeting docItems","اجتماع · ":"Meeting · ","الحضور":"Attendees","النقاط الرئيسية":"Key points","المتابعة":"Follow-up","مهمة للمتابعة":"Follow-up task","أحسنت! أنجزت كل المهام":"Nice work! All tasks completed","العربية":"Arabic","دليل الاستخدام":"User guide","اللغة":"Language","المطور":"Developer","نظام":"System","خفيف":"Lightweight","سريع":"Fast","آمن":"Secure","تصدير نسخة احتياطية (JSON)":"Export backup (JSON)","إفراغ المحذوفة مؤخرًا":"Empty Recently Deleted","إغلاق الملف":"Close docItem","ملفات سريعة":"Quick docItems","أُغلقت الملف السريعة":"Quick docItem closed","حدّد ملف أولًا":"Select a docItem first","السابق":"Previous","التالي":"Next","إغلاق":"Close","لا نتائج":"No results","تسجيل الخروج":"Sign out","على جهازي":"On my device","معاينة النص":"Text preview","إظهار سطر من الملف تحت العنوان":"Show a line from the docItem below its title","وعدّاد المهام داخل القائمة":"Show task counts in the list","تجميع حسب التاريخ":"Group by date","اليوم، أمس، آخر 7 أيام…":"Today, yesterday, last 7 days…","المدقق الإملائي":"Spell check","تسطير الكلمات الخاطئة أثناء الكتابة":"Underline misspelled words while typing","إحصائيات الملف":"DocItem statistics","إعدادات الملف":"DocItem settings","عدد الكلمات والحروف أعلى الملف":"Show word and character counts above the docItem","عدد الكلمات والحروف أعلى المحرر":"Show word and character counts above the editor","خط الملفات":"DocItem font","تباعد الأسطر":"Line spacing","اتجاه الكتابة":"Writing direction","الاهتزاز عند اللمس":"Haptic feedback","اهتزاز خفيف على أجهزة أندرويد":"Gentle vibration on Android devices","الحذف النهائي بعد (يوم)":"Permanently delete after (days)","انكسار الضوء الحقيقي":"Realistic light refraction","يعمل على متصفحات كروم وأندرويد":"Works in Chrome and Android browsers","الحركة والتأثيرات":"Motion and effects","إحصائياتك":"Your stats","البيانات":"Data","حول التطبيق":"About","About this app":"About this app",">العربية</span></button></div></div>":">Arabic</span></button></div></div>","عبدالله محمد السويلم":"Abdullah Mohammed Al-Suwailem","الملف مقفل":"DocItem is locked","حُذفت ":"Deleted ","محددة: ":"Selected: ","اضغط على الملفات لتحديدها":"Tap docItems to select them","البحث داخل الملف غير مدعوم على هذا المتصفح":"Find in docItem is not supported in this browser","تأكد من اتصالك بالإنترنت.":"Check your internet connection.","افتح الموقع من متصفح Chrome مباشرة، مو من داخل تطبيق ثاني.":"Open this site directly in Chrome, not inside another app.","تم، وتخطّينا ":"Done. Skipped "," ملف كبيرة جدًا":" very large docItem(s)","قاعدة Firestore غير منشأة بعد.":"Firestore database has not been created yet.","جاري حفظ نسختك قبل الخروج…":"Saving your backup before signing out…","صار خطأ، حاول مرة ثانية.":"Something went wrong. Try again.",};Object.keys(ENX).forEach(function(k){T[k]=[ENX[k]]});
+"إلغاء":"Cancel","رجوع":"Back","العنوان":"Title","ابدأ الكتابة…":"Start writing…","شريط تنسيق النص":"Text formatting toolbar","تنسيق النص":"Text formatting","حجم الخط":"Font size","تثبيت":"Pin","تم":"Done","اختيار صور":"Choose images","اختيار ملفات":"Choose files","استيراد نسخة احتياطية":"Import backup","حذف":"Delete","كل الملفات":"All docItems","المثبتة":"Pinned","ملفات المهام":"Task docItems","المحذوفة مؤخرًا":"Recently deleted","أمس":"Yesterday"," في ":" at ","اليوم":"Today","آخر 7 أيام":"Last 7 days","آخر 30 يومًا":"Last 30 days","أقدم":"Oldest","لا توجد ملفات":"No docItems yet","ملف واحدة":"1 docItem","ملفان":"2 docItems"," ملفات":" docItems"," ملف":" docItem","مرفق واحد":"1 attachment"," مرفقات":" attachments","لا يوجد نص إضافي":"No additional text","المتصفح لا يتيح IndexedDB":"This browser does not support IndexedDB","تعذّر تجهيز قاعدة الملفات":"Could not initialize file storage","مساحة تخزين الموقع ممتلئة":"Site storage is full","تعذّر فتح قاعدة الملفات":"Could not open the file database","قاعدة الملفات مشغولة في تبويب آخر؛ أغلق تبويبات الموقع وافتحه مجددًا":"File database is busy in another tab. Close other tabs of this site and reopen it.","تعذّر الوصول إلى تخزين المتصفح":"Could not access browser storage","رفضت قاعدة البيانات حفظ الملف":"The database rejected the file save","فشلت معاملة تخزين الملف":"File storage transaction failed","أُلغيت عملية تخزين الملف":"File storage was canceled","تعذّر بدء عملية التخزين":"Could not start storage operation","تعذّر فتح قاعدة تخزين الصور":"Could not open the image storage database","تعذّر استرجاع الصورة من التخزين":"Could not retrieve image from storage","قاعدة تخزين الصور غير موجودة":"Image storage database not found","فشل قراءة ملف الصورة":"Could not read image file","فشلت قراءة الصورة":"Image read failed","أُلغيت قراءة الصورة":"Image read was canceled","تم نسخ النص":"Text copied","تعذّر النسخ":"Could not copy","تعذّر عرض الصورة؛ أعد إرفاقها إذا كان ملفها غير موجود في التخزين":"Could not display image. Reattach it if its file is missing from storage.","ملف الصورة غير موجود في التخزين المحلي؛ لم يُحذف المرفق":"Image file is missing from local storage. Attachment was not deleted.","ملف":"File","صورة":"Image","فشل حفظ الصورة في قاعدة البيانات":"Could not save image to database","قاعدة تخزين الصور لا تحتوي على مخزن الملفات":"Image storage database has no file store","رفضت قاعدة البيانات حفظ الصورة":"Database rejected the image save","فشلت معاملة حفظ الصورة":"Image save transaction failed","أُلغيت معاملة حفظ الصورة":"Image save transaction was canceled","افتح الملف أولًا ثم اختر إرفاق صورة":"Open a docItem first, then choose Attach image","لم يتم اختيار صورة مدعومة؛ اختر صورة من المعرض":"No supported image selected. Choose an image from your gallery.","فشل حفظ الصورة":"Image save failed","ما انحفظت الصورة: ":"Image was not saved: ","تعذّر حفظها":"Could not save it","تعذّر حفظ بعض الصور: ":"Could not save some images: ","؛ السبب: ":"; reason: ","خطأ غير معروف":"Unknown error","فشل حفظ الصورة: ":"Image save failed: ","تعذّر استخدام تخزين الملفات في هذا السياق؛ جرّب تحديث الصفحة.":"File storage is unavailable in this context. Try refreshing the page.","جارٍ تجهيز ":"Preparing "," مرفق…":" attachment…","تم حفظ المرفق وإضافته لنهاية الملف":"Attachment saved and added to the end of the docItem","أُضيف ":"Added "," وتعذّر حفظ ":" but could not save "," ملف":" file","فشل حفظ الملف: ":"Could not save file: ","سبب غير معروف؛ أعد تحميل الصفحة وجرب مرة أخرى":"Unknown error. Reload the page and try again","تمت إضافة ":"Added "," مرفق":" attachment","فتح":"Open","حذف المرفق":"Delete attachment","تعذّر فتح الملف":"Could not open file","أصفر":"Yellow","برتقالي":"Orange","أحمر":"Red","بنفسجي":"Purple","أزرق":"Blue","أخضر":"Green","ملف سريع":"Quick docItem","<span>مقفلة</span></div>":"<span>Locked</span></div>","سياسة الخصوصية":"Privacy policy","بنود الاستخدام":"Terms of use","اسم المجلد الجديد":"New folder name","تم إنشاء المجلد":"Folder created","حذف ":"Delete "," ملف نهائيًا؟":" docItem permanently?","تم إفراغ المحذوفة":"Recently Deleted emptied","مثبتة":"Pinned","مهام":"Tasks","نتائج البحث":"Search results","لا توجد نتائج لـ «":"No results for “","ابدأ بأول ملف<br>اضغط زر الكتابة بالأسفل":"Create your first docItem<br>Tap the compose button below","المجلدات":"Folders","على جهازي":"On my device","مجلد جديد":"New folder"," مجلدات · ":" folders · ","أسود / أبيض":"Black / White","أزرق فاتح":"Light blue","أسود أو أبيض حسب الوضع":"Black or white depending on appearance","أصفر (الافتراضي)":"Yellow (default)","الإعدادات":"Settings","الثيم":"Theme","لون التطبيق":"App color","المظهر":"Appearance","النمط":"Style","تلقائي":"Auto","فاتح":"Light","داكن":"Dark","صغير":"Small","وسط":"Medium","كبير":"Large","العرض":"Display","شكل الملفات":"DocItem layout","ودجات":"Widgets","قائمة":"List","معاينة النص":"Text preview","إظهار سطر من الملف تحت العنوان":"Show a line from the docItem below its title","اسم المجلد":"Folder name","وعدّاد المهام داخل القائمة":"Show folder name and task count in the list","تجميع حسب التاريخ":"Group by date","اليوم، أمس، آخر 7 أيام…":"Today, yesterday, last 7 days…","الكتابة":"Writing","المدقق الإملائي":"Spell check","تسطير الكلمات الخاطئة أثناء الكتابة":"Underline misspelled words while typing","إحصائيات الملف":"DocItem statistics","إعدادات الملف":"DocItem settings","عدد الكلمات والحروف أعلى الملف":"Show word and character counts above the docItem","عدد الكلمات والحروف أعلى المحرر":"Show word and character counts above the editor","أخرى":"Other","خط الملفات":"DocItem font","النظام":"System","سيريف":"Serif","تباعد الأسطر":"Line spacing","مضغوط":"Compact","عادي":"Normal","مريح":"Relaxed","اتجاه الكتابة":"Writing direction","يمين":"Right","عام":"General","الاهتزاز عند اللمس":"Haptic feedback","اهتزاز خفيف على أجهزة أندرويد":"Gentle vibration on Android devices","الحذف النهائي بعد (يوم)":"Permanently delete after (days)","الزجاج":"Glass","انكسار الضوء الحقيقي":"Realistic light refraction","يعمل على متصفحات كروم وأندرويد":"Works in Chrome and Android browsers","الحركة والتأثيرات":"Motion and effects","وضع توفير الطاقة":"Power saving mode","استخدمه إذا كان التطبيق ضعيف الأداء":"Use this if the app runs slowly","إحصائياتك":"Your statistics","الملفات":"DocItems","إجمالي الكلمات":"Total words","إجمالي الأحرف":"Total characters","متوسط الكلمات للملف":"Average words per docItem","المهام المنجزة":"Completed tasks"," من ":" of ","أيام متتالية من الكتابة":"Writing streak (days)","أقدم ملف":"Oldest docItem","البيانات":"Data","تثبيت التطبيق على الشاشة الرئيسية":"Install app on home screen","حول التطبيق":"About the app","عن هذا التطبيق":"About this app",">iFile · نسخة 1.200.02 · يعمل بدون إنترنت<br>تُحذف الملفات المحذوفة نهائيًا بعد ":">iFile · Version 1.200.02 · Works offline<br>Deleted docItems are permanently removed after "," يومًا</div>":" days</div>","تم تجهيز النسخة الاحتياطية":"Backup is ready","تعذّر التصدير":"Export failed","لا توجد ملفات محذوفة":"No deleted docItems","لا توجد ملفات في هذا المجلد":"No docItems in this folder"," · اضغط على ملف للاستعادة":" · Tap a docItem to restore","عرض ودجات":"Widget view","عرض قائمة":"List view","الأحدث تعديلًا":"Recently edited","الأقدم أولًا":"Oldest first","حسب العنوان":"By title","الأطول أولًا":"Longest first","تحديد ملفات":"Select docItems","ملف من قالب…":"New docItem from template…","إعادة تسمية":"Rename","حذف المجلد":"Delete folder","حذف المجلد؟ ستنتقل ملفاته إلى «شخصي».":"Delete folder? Its docItems will be moved to “Personal”."," كلمة · ":" words · "," حرف · ":" characters · "," د قراءة":" min read"," · مهام ":" · tasks ","تراجع":"Undo","إعادة":"Redo","إدراج التاريخ":"Insert date","إرفاق صورة":"Attach image","تعذّر فتح اختيار الصور؛ اضغط إرفاق صورة مرة أخرى":"Could not open image picker. Tap Attach image again.","إرفاق ملف":"Attach file","تعذّر فتح اختيار الملفات؛ حدّث الصفحة وجرب مرة أخرى":"Could not open file picker. Refresh the page and try again.","عريض":"Bold","مائل":"Italic","تسطير":"Underline","شطب":"Strikethrough","نقاط":"Bullets","ترقيم":"Numbering","مهمة":"Task","دائرة":"Circle","عنوان":"Heading","اقتباس":"Quote","تمييز أصفر":"Yellow highlight","صندوق نص":"Text box","خلفية زرقاء":"Blue background","خلفية وردية":"Pink background","خط صغير":"Small font","خط كبير":"Large font","محاذاة يمين":"Align right","توسيط":"Center","مسح التنسيق":"Clear formatting","مربع مهمة":"Task checkbox","قائمة نقطية":"Bulleted list","قائمة مرقمة":"Numbered list","نُقلت إلى المحذوفة مؤخرًا":"Moved to Recently Deleted","نُقلت إلى ":"Moved to ","تم تغيير اللون":"Color changed","بدون لون":"No color"," (نسخة)":" (copy)","تم إنشاء نسخة":"Copy created","مشاركة":"Share","نسخ النص":"Copy text","إغلاق وحذف":"Close and delete","إلغاء التثبيت":"Unpin","تثبيت الملف":"Pin docItem","تم التثبيت":"Pinned","أُلغي التثبيت":"Unpinned","لون الودجت…":"Widget color…","نقل إلى مجلد…":"Move to folder…","تصدير كملف نصي":"Export as text file","تكرار الملف":"Duplicate docItem","بحث في الملف":"Find in docItem","إدراج التاريخ والوقت":"Insert date and time","إزالة القفل":"Unlock docItem","قفل الملف":"Lock docItem","استعادة":"Restore","تمت الاستعادة":"Restored","حذف نهائي":"Delete permanently","تم الحذف نهائيًا":"Permanently deleted","انتظر قليلًا ثم حاول مجددًا":"Wait a moment and try again","أعد إدخال الرمز":"Enter the passcode again","للتأكيد":"to confirm","الرمزان غير متطابقين":"Passcodes do not match","أنشئ رمز القفل":"Create a passcode","الرمز غير صحيح":"Incorrect passcode","محاولات كثيرة، انتظر 30 ثانية":"Too many attempts. Wait 30 seconds.","أدخل رمز الملف":"Enter docItem passcode","ملف مقفل":"Locked docItem","4 أرقام لحماية هذه الملف":"4 digits to protect this docItem","تم قفل الملف":"DocItem locked","أدخل الرمز لإزالة القفل":"Enter passcode to unlock","تمت إزالة القفل":"DocItem unlocked","تعذّر فتح الملف. جرّب مرة أخرى.":"Could not open docItem. Try again.","افتح ملف أولاً، ثم أرفق الصور والملفات":"Open a docItem first, then attach images or files","تعذّرت إضافة المرفق: ":"Could not add attachment: ","تم استيراد ":"Imported ","ملف غير صالح":"Invalid file","تم تجهيز الملف النصي":"Text file is ready","سهرة سعيدة":"Have a lovely evening","صباح الخير":"Good morning","نهارك سعيد":"Have a nice day","مساء الخير":"Good evening","قائمة تسوق":"Shopping list","قائمة التسوق":"Shopping list","الخضار والفواكه":"Produce","الحليب والبيض":"Milk and eggs","الخبز":"Bread","أغراض أخرى":"Other items","خطة اليوم":"Today’s plan","خطة اليوم · ":"Today’s plan · ","أهم المهام":"Top priorities","المهمة الأولى":"First task","المهمة الثانية":"Second task","المهمة الثالثة":"Third task","يوميات":"Journal","كيف كان يومي؟":"How was my day?","ما الذي أنا ممتن له؟":"What am I grateful for?","ما الذي تعلمته؟":"What did I learn?","ملفات اجتماع":"Meeting docItems","اجتماع · ":"Meeting · ","الحضور":"Attendees","النقاط الرئيسية":"Key points","المتابعة":"Follow-up","مهمة للمتابعة":"Follow-up task","أحسنت! أنجزت كل المهام":"Nice work! All tasks completed","العربية":"Arabic","دليل الاستخدام":"User guide","اللغة":"Language","المطور":"Developer","نظام":"System","خفيف":"Lightweight","سريع":"Fast","آمن":"Secure","تصدير نسخة احتياطية (JSON)":"Export backup (JSON)","إفراغ المحذوفة مؤخرًا":"Empty Recently Deleted","إغلاق الملف":"Close docItem","ملفات سريعة":"Quick docItems","أُغلقت الملف السريعة":"Quick docItem closed","حدّد ملف أولًا":"Select a docItem first","السابق":"Previous","التالي":"Next","إغلاق":"Close","لا نتائج":"No results","تسجيل الخروج":"Sign out","على جهازي":"On my device","معاينة النص":"Text preview","إظهار سطر من الملف تحت العنوان":"Show a line from the docItem below its title","وعدّاد المهام داخل القائمة":"Show task counts in the list","تجميع حسب التاريخ":"Group by date","اليوم، أمس، آخر 7 أيام…":"Today, yesterday, last 7 days…","المدقق الإملائي":"Spell check","تسطير الكلمات الخاطئة أثناء الكتابة":"Underline misspelled words while typing","إحصائيات الملف":"DocItem statistics","إعدادات الملف":"DocItem settings","عدد الكلمات والحروف أعلى الملف":"Show word and character counts above the docItem","عدد الكلمات والحروف أعلى المحرر":"Show word and character counts above the editor","خط الملفات":"DocItem font","تباعد الأسطر":"Line spacing","اتجاه الكتابة":"Writing direction","الاهتزاز عند اللمس":"Haptic feedback","اهتزاز خفيف على أجهزة أندرويد":"Gentle vibration on Android devices","الحذف النهائي بعد (يوم)":"Permanently delete after (days)","انكسار الضوء الحقيقي":"Realistic light refraction","يعمل على متصفحات كروم وأندرويد":"Works in Chrome and Android browsers","الحركة والتأثيرات":"Motion and effects","إحصائياتك":"Your stats","البيانات":"Data","حول التطبيق":"About","About this app":"About this app",">العربية</span></button></div></div>":">Arabic</span></button></div></div>","عبدالله محمد السويلم":"Abdullah Mohammed Al-Suwailem","الملف مقفل":"DocItem is locked","حُذفت ":"Deleted ","محددة: ":"Selected: ","اضغط على الملفات لتحديدها":"Tap docItems to select them","البحث داخل الملف غير مدعوم على هذا المتصفح":"Find in docItem is not supported in this browser","تأكد من اتصالك بالإنترنت.":"Check your internet connection.","افتح الموقع من متصفح Chrome مباشرة، مو من داخل تطبيق ثاني.":"Open this site directly in Chrome, not inside another app.","تم، وتخطّينا ":"Done. Skipped "," ملف كبيرة جدًا":" very large docItem(s)","قاعدة Firestore غير منشأة بعد.":"Firestore database has not been created yet.","جاري حفظ نسختك قبل الخروج…":"Saving your backup before signing out…","صار خطأ، حاول مرة ثانية.":"Something went wrong. Try again.",};Object.keys(ENX).forEach(function(k){T[k]=[ENX[k]]});
 var ENX2={"لون خلفية التطبيق": "App background color", "لون الخلفية": "Background color", "الرجوع إلى الافتراضي": "Reset to default", "بلور الخلفية": "Background blur", "تغيير الصورة": "Change image", "نسخ": "Copy", "لصق": "Paste", "قص": "Cut", "اخرى": "More", "تلوين": "Highlight", "إزالة": "Remove", "عادي": "Default", "أزرق": "Blue", "أصفر": "Yellow", "أحمر": "Red", "أخضر": "Green", "بنفسجي": "Purple", "مريح للعين": "Eye comfort", "تراجع": "Undo", "إعادة": "Redo", "إدراج التاريخ": "Insert date", "إرفاق صورة": "Attach image", "إرفاق ملف": "Attach file", "عريض": "Bold", "مائل": "Italic", "تسطير": "Underline", "شطب": "Strikethrough", "نقاط": "Bullets", "ترقيم": "Numbering", "مهمة": "Task", "دائرة": "Circle", "عنوان": "Heading", "اقتباس": "Quote", "خط فاصل": "Divider", "صندوق نص": "Text box", "خط صغير": "Smaller text", "خط كبير": "Larger text", "محاذاة يمين": "Align right", "محاذاة يسار": "Align left", "توسيط": "Center", "مسح التنسيق": "Clear formatting", "الألوان": "Colors", "اختيار صورة للخلفية": "Choose background image", "استيراد ملف": "Import docItem", "إعدادات الكتابة": "Writing settings", "ضبط الأطراف": "Justify", "نص سفلي": "Subscript", "نص علوي": "Superscript", "كود": "Code", "عنوان كبير": "Large heading", "عنوان صغير": "Small heading", "تنبيه أزرق": "Info callout", "تحذير": "Warning", "نجاح": "Success", "خطر": "Danger", "مجلد (ملف داخلية)": "Folder (inner docItem)", "اختيار صور": "Choose images", "اختيار ملفات": "Choose files", "استيراد نسخة احتياطية": "Import backup", "تفعيل Liquid Glass الخاص بـ iOS 27": "Enable iOS 27 Liquid Glass", "وهج رمادي خفيف في وسط الأزرار والحواف يتلاشى تدريجيًا": "A very subtle gray glow at the center of buttons and bars, softly fading at the edges", "تصدير الملف كـ PDF": "Export docItem as PDF", "إيقاف التوليد": "Stop generating", "تم إيقاف الرد. تقدر ترسل طلبًا جديدًا متى ما بغيت.": "Response stopped. You can send a new request anytime.", "تأخر Groq أكثر من اللازم وتم إيقاف الطلب. جرّب مرة ثانية.": "Groq took too long and the request was stopped. Please try again.", "يعدّل ملفتك…": "Editing your docItem…", "يرتب ملفاتك…": "Organizing your docItems…", "ينشئ ملفتك…": "Creating your docItem…", "يفكر…": "Thinking…", "جارٍ تجهيز الملف…": "Preparing docItem…", "جارٍ تجهيز PDF": "Preparing PDF", "اسمح بالنوافذ المنبثقة لتصدير PDF": "Allow pop-ups to export PDF", "تعذّر تجهيز PDF": "Could not prepare PDF", "اسألني أي شي…": "Ask me anything…", "إرسال": "Send", "إغلاق": "Close", "المحادثات": "Chats", "عدل ملفي": "Edit my docItem", "اختر ملف وقل لي وش أعدّل": "Choose a docItem and tell me what to change", "رتب ملفاتي في مجلدات خاصة": "Organize my docItems into folders", "أسوي مجلدات وأحط كل ملف في مكانها": "Create folders and sort each docItem", "أنشئ ملفتك": "Create a docItem", "عنوان ونص مناسب مع اختيار التنسيق": "A title and formatted content", "محادثة جديدة": "New chat", "حذف كل المحادثات": "Delete all chats", "اكتب وش تبغاني أعدّل…": "Tell me what to change…", "اكتب فكرة ملفتك…": "Describe your docItem idea…", "رتب ملفاتك | انشئ ملفتك | عدل ملفاتك": "Organize docItems | Create docItems | Edit docItems", "تعديل: ": "Edit: ", "إنشاء ملف · ": "Create docItem · ", "بدون عنوان": "Untitled", "بدون تنسيق": "Plain text", "تنسيق عادي": "Basic formatting", "تنسيق جميل": "Beautiful formatting", "تنسيق احترافي": "Professional formatting"};Object.keys(ENX2).forEach(function(k){if(!T[k])T[k]=[ENX2[k]]});
 var ENX3={"تعديل متقدم": "Advanced tuning", "انكسار الضوء، الحواف، التشبّع والتلوين": "Refraction, edges, saturation & tint", "شدة الانكسار": "Refraction strength", "عرض الحافة": "Edge width", "لمعان الحواف": "Edge highlight", "التشبّع": "Saturation", "السطوع": "Brightness", "تلوين الزجاج": "Glass tint", "إعادة ضبط التعديل المتقدم": "Reset advanced tuning", "الانكسار وعرض الحافة والسطوع تعمل فقط عند تفعيل Liquid Glass. التشبّع والتلوين يشملان عناصر الزجاج فقط.": "Refraction, edge width and brightness only work when Liquid Glass is on. Saturation and tint apply to glass elements only."};Object.keys(ENX3).forEach(function(k){if(!T[k])T[k]=[ENX3[k]]});
 var cur=store.get('lg-lang-v1','ar'),ot=0;
@@ -4257,8 +4267,8 @@ var GAR='<h3>البداية</h3><p>تبويب <b>الملفات</b> هو بيت�
 var GEN='<h3>Getting started</h3><p>The <b>Files</b> tab is home: quick categories (Recent, Downloads, Images, Video, Audio, Documents, APK, Archives), then your folders and files. Tap a folder to enter it, a file to open or preview it.</p><h3>Create &amp; upload</h3><p>The yellow button creates a <b>new folder</b>; long-press it for new folder, new file, or upload. The <b>⋯</b> button at the top has the same options plus refresh.</p><h3>Organize</h3><p>Long-press any file or folder for its menu: open, rename, copy, move, zip, share, properties, delete. Turn on <b>Select</b> in the toolbar to act on many items at once.</p><h3>Search, sort &amp; display</h3><p>Search by name from the top bar. Switch between <b>grid and list</b>, sort by name, date, size or type, and show hidden files when needed — the same options live in <b>Settings → Display</b>.</p><h3>Archives, text &amp; images</h3><p>Open a ZIP to preview and extract it, or zip any selection into one archive. Text files open in the built-in editor, images in a full page, video in a full page with tap play/pause, speed and landscape fullscreen, APK files open their own page to install and browse contents, and HTML files ask: inside iFile or in Chrome.</p><h3>Tools tab</h3><p><b>Storage analyzer</b> shows usage by type, <b>Large files</b> and <b>Duplicates</b> help you reclaim space, plus archive tools, empty-file and downloads cleanup, an APK manager, screenshots, extension stats and a hidden-file finder. Grid view is deterministic random widgets, and the ⋯ menu has Wider widgets for three across.</p><h3>Backup</h3><p>From <b>Settings → Data</b>, export an iFile backup (iFile-backup.json) or import a previous one. On the web your files live only in your browser, so backups matter.</p><h3>Settings &amp; glass</h3><p>Change colors, theme and font size in Settings, and tune <b>Liquid Glass</b> and motion in the Glass section. Everything works offline, with no account, and your data never leaves your device.</p>';
 
 var PRIV_AR=DOCS.privacy,TERMS_AR=DOCS.terms;
-var PRIV_EN=['Privacy policy','<p>Last updated: December 30, 2026 · Version 1.200.01</p><h3>Introduction</h3><p>iFile is a Liquid Glass file manager that runs on your device. It opens straight to your files: your files and settings stay on your device and are never sent to any server of ours.</p><h3>Where are your files stored?</h3><p>On Android, iFile browses your device files after you grant access and does not copy them elsewhere. On the web, files you upload are stored only in your browser local storage (IndexedDB) on your device; clearing site data deletes them.</p><h3>Permissions</h3><p>File access is used only to show, open and organize your files at your request. iFile does not read your files in the background or share them with anyone.</p><h3>Sharing and export</h3><p>When you share a file or export a backup, you choose the destination. The backup is a single JSON file named iFile-backup.json containing your files embedded; keep it somewhere safe because it is a complete copy of your data.</p><h3>Analytics and ads</h3><p>iFile contains no ads, trackers or usage analytics.</p><h3>Children</h3><p>The app collects no data from any user, including children.</p><h3>Changes</h3><p>We may update this policy; the last-updated date will appear at the top.</p>'];
-var TERMS_EN=['Terms of use','<p>Last updated: December 30, 2026 · Version 1.200.01</p><h3>Acceptance</h3><p>By using iFile you agree to these terms. If you do not agree, do not use the app.</p><h3>Use</h3><p>iFile is a tool for managing files on your device: browse, open, organize, zip, extract and share. You are responsible for your files and for any deletion, move or edit you make, and for keeping backups of important files.</p><h3>Data</h3><p>Your data stays only on your device. Deleting the app or site data may permanently delete local web files.</p><h3>Content</h3><p>Your files are yours alone; we claim no rights over them. Do not use the app in violation of law or others rights.</p><h3>Disclaimer</h3><p>The app is provided as is without warranties; we are not liable for data loss or damages from its use.</p><h3>Changes</h3><p>We may amend these terms; continued use means accepting the updated version.</p>'];
+var PRIV_EN=['Privacy policy','<p>Last updated: December 30, 2026 · Version 1.200.02</p><h3>Introduction</h3><p>iFile is a Liquid Glass file manager that runs on your device. It opens straight to your files: your files and settings stay on your device and are never sent to any server of ours.</p><h3>Where are your files stored?</h3><p>On Android, iFile browses your device files after you grant access and does not copy them elsewhere. On the web, files you upload are stored only in your browser local storage (IndexedDB) on your device; clearing site data deletes them.</p><h3>Permissions</h3><p>File access is used only to show, open and organize your files at your request. iFile does not read your files in the background or share them with anyone.</p><h3>Sharing and export</h3><p>When you share a file or export a backup, you choose the destination. The backup is a single JSON file named iFile-backup.json containing your files embedded; keep it somewhere safe because it is a complete copy of your data.</p><h3>Analytics and ads</h3><p>iFile contains no ads, trackers or usage analytics.</p><h3>Children</h3><p>The app collects no data from any user, including children.</p><h3>Changes</h3><p>We may update this policy; the last-updated date will appear at the top.</p>'];
+var TERMS_EN=['Terms of use','<p>Last updated: December 30, 2026 · Version 1.200.02</p><h3>Acceptance</h3><p>By using iFile you agree to these terms. If you do not agree, do not use the app.</p><h3>Use</h3><p>iFile is a tool for managing files on your device: browse, open, organize, zip, extract and share. You are responsible for your files and for any deletion, move or edit you make, and for keeping backups of important files.</p><h3>Data</h3><p>Your data stays only on your device. Deleting the app or site data may permanently delete local web files.</p><h3>Content</h3><p>Your files are yours alone; we claim no rights over them. Do not use the app in violation of law or others rights.</p><h3>Disclaimer</h3><p>The app is provided as is without warranties; we are not liable for data loss or damages from its use.</p><h3>Changes</h3><p>We may amend these terms; continued use means accepting the updated version.</p>'];
 function swapDocs(){DOCS.guide=guide(cur);DOCS.privacy=cur==='ar'?PRIV_AR:PRIV_EN;DOCS.terms=cur==='ar'?TERMS_AR:TERMS_EN}
 function guide(c){return [c==='ar'?'دليل الاستخدام':TRN('دليل الاستخدام',c),c==='ar'?GAR:'<div dir="'+(c==='ur'?'rtl':'ltr')+'">'+GEN+'</div>']}
 /* ---- language + smooth direction ---- */
@@ -6325,7 +6335,7 @@ W.__v95sel=function(id){
 setup();
 })();
 
-window.__ifileGlassBridge={glass:glass,bo:bo};window.__ifileMotionBridge={reducedMotion:reducedMotion,srcColor:srcColor,cssVar:cssVar,closeMenu:closeMenu,closeWr:closeWr};
+window.__ifileGlassBridge={glass:glass,bo:bo,cfg:function(){return cfg},saveCfg:saveCfg,applyCfg:applyCfg,advC:advC,adv:adv,gbv:gbv,gtv:gtv};window.__ifileMotionBridge={reducedMotion:reducedMotion,srcColor:srcColor,cssVar:cssVar,closeMenu:closeMenu,closeWr:closeWr};
 
 /* ===================== 1.200.00 =====================
    Recurring reminders · subtasks/due/priority · sync-conflict copies ·
@@ -7584,7 +7594,7 @@ if(D.readyState==='loading')D.addEventListener('DOMContentLoaded',init96);else i
 window.openMenu=openMenu;window.closeMenu=closeMenu;
 window.__v96={nextOccurrence:nextOccurrence,parseTags:parseTags,filterDocItems:filterDocItems,
   extractLinks:extractLinks,backlinksOf:backlinksOf,taskMetas:taskMetas,
-  mdFromHTML:mdFromHTML,docxXML:docxXML,overdueList:overdueList,version:'1.200.01',
+  mdFromHTML:mdFromHTML,docxXML:docxXML,overdueList:overdueList,version:'1.200.02',
   openDocItem:openDocItem,leaveDocItem:leaveDocItem,renderSettings:renderSettings,makeZip:makeZip,
   serialize:serialize,exportMD:exportMD,exportDOCX:exportDOCX,calendarSheet:calendarSheet,
   overdueSheet:overdueSheet,openSheet:openSheet,closeSheet:closeSheet,paintTagRow:paintTagRow,
@@ -8180,7 +8190,7 @@ html.plain .tabs.drag .lens{transition:none}
   function skin(s,el,ribbon){
     var f=document.createElement('div');f.className='ifile-liquid-skin';f.setAttribute('aria-hidden','true');
     if(!el.classList.contains('page'))f.classList.add('menu-skin');else f.classList.add('page-skin');
-    f.style.zIndex=el.id==='pDocItem'?'59':el.classList.contains('page')?'49':ribbon?'145':el.id==='wmenu'?'209':'199';
+    f.style.zIndex=el.id==='pDocItem'?'59':el.classList.contains('if-page')?'179':el.classList.contains('page')?'49':ribbon?'145':el.id==='wmenu'?'209':'199';
     app.insertBefore(f,el.parentNode===app?el:null);s.skin=f;return f;
   }
   function sourceShapeScale(s,m,t){
@@ -8191,7 +8201,7 @@ html.plain .tabs.drag .lens{transition:none}
   function paint(s,el,m,ribbon,accent){
     var dark=getComputedStyle(app).colorScheme==='dark'||getComputedStyle(document.documentElement).colorScheme==='dark';
     var menuPaint=el.classList.contains('menu');
-    var rgb=(el.id==='pDocItem'&&s.cardRgb)?s.cardRgb:(dark?[28,28,30]:[255,255,255]),ar=(bridge.cssVar('--acc-rgb').match(/\d+/g)||[255,214,10]).slice(0,3).map(Number),am=dark?1.3:1;
+    var rgb=((el.id==='pDocItem'||el.classList.contains('if-page'))&&s.cardRgb)?s.cardRgb:(dark?[28,28,30]:[255,255,255]),ar=(bridge.cssVar('--acc-rgb').match(/\d+/g)||[255,214,10]).slice(0,3).map(Number),am=dark?1.3:1;
     var opt={duration:m.d,fill:'both'};
     return add(s,skin(s,el,ribbon),m.frames.map(function(f){
       var bright=clamp(f.speed/1400,0,1)*.4;
@@ -8210,7 +8220,7 @@ html.plain .tabs.drag .lens{transition:none}
       if(menuPaint){
         var rise=m.out?155:185,fall=m.out?145:245,end=m.out?m.d-12:585;
         var tint=9*smooth(f.t/rise)*(1-smooth((f.t-fall)/(end-fall)));
-        frame.backgroundColor='var(--glass-strong)';
+        frame.backgroundColor='var(--if-menu-fill)';
       }
       else frame.backgroundImage='linear-gradient(rgba('+color+','+alpha(top)+') '+y0+'px,rgba('+color+','+alpha(bot)+') '+y1+'px)';
       return frame;
@@ -8355,12 +8365,13 @@ html.plain .tabs.drag .lens{transition:none}
   function pageIn(p,below,rect,source){
     if(!enabled()||!rect||!rect.width||!below)return false;
     var s=state(p);s.cardRgb=cardRgbOf(source);var r=app.getBoundingClientRect(),a=coords(rect,r),b={x:0,y:0,w:r.width,h:r.height,cx:r.width/2,cy:r.height/2};
-    var kind=p.id==='pDocItem'?'sheet':'page',m=motion(a,b,kind,false);
+    var kind=(p.id==='pDocItem'||p.classList.contains('if-page'))?'sheet':'page',m=motion(a,b,kind,false);
     p.style.transition='none';p.classList.add('show');void p.offsetWidth;p.style.transition='';
     below.classList.remove('under','recede');
     var opt={duration:m.d,fill:'both'};
     var keys=tracks(m,0,0,()=>1);
-    keys.forEach(function(k,i){var a=smooth((m.frames[i].t-278)/190);k.backgroundColor='color-mix(in srgb,var(--bg) '+(a*100)+'%,transparent)'});
+    var bgTgt=(p.classList.contains('if-media-page')||p.classList.contains('if-image-page'))?'#000':'var(--bg)';
+    keys.forEach(function(k,i){var a=smooth((m.frames[i].t-278)/190);k.backgroundColor='color-mix(in srgb,'+bgTgt+' '+(a*100)+'%,transparent)'});
     if(source){s.source=source;source.classList.add('ifile-liquid-source')}
     var morph=add(s,p,keys,opt);s.motion=m;s.morph=morph;
     if(source)glyph(s,source,m,false)
@@ -8976,6 +8987,7 @@ body.dragging-att,body.dragging-att *{-webkit-user-select:none!important;user-se
     try{
       var rad=parseFloat(getComputedStyle(el).borderTopLeftRadius)||30;
       var o=fixed?GB.bo({fixed:true,fw:w,fh:h,r:rad}):GB.bo({r:rad});
+      if(el.classList.contains('if-sheet'))o.blurPx=6; /* very light blur ONLY on the tool sheet (explicit exception) */
       el._lg=GB.glass(el,o);el.classList.add('lgx');
     }catch(e){}
   }
@@ -9656,7 +9668,7 @@ html #ikb .emoji-abc:focus-visible,html #ikb .cats button:focus-visible,html #ik
 var D=document,R=D.documentElement,T=null,view='abc',lang='ar',sh=0,shT=0,dirty=false,held={};
 var acOn=true;try{acOn=localStorage.getItem('ikb-autocorrect')!=='0'}catch(e){} /* التصحيح التلقائي: مفعّل افتراضيًا */
 try{lang=localStorage.getItem('ikb-lang')||(JSON.parse(localStorage.getItem('lg-lang-v1')||'"ar"')==='en'?'en':'ar')}catch(e){}
-var K=D.createElement('div');K.id='ikb';K.setAttribute('role','group');K.setAttribute('aria-label',lang==='en'?'Keyboard':'لوحة المفاتيح');D.body.appendChild(K);
+var K=D.createElement('div');K.id='ikb';K.className='glass';K.setAttribute('role','group');K.setAttribute('aria-label',lang==='en'?'Keyboard':'لوحة المفاتيح');D.body.appendChild(K);
 /* زجاج الكيبورد: نسخة حرفية من دالة glass() في التطبيق (نفس الانكسار والسطح) */
 var KBNS='http://www.w3.org/2000/svg',KBXL='http://www.w3.org/1999/xlink',kbg=null;
 var KBBAR={blur:3.7,disp:.42,bz:.47,sat:1.5,br:1.04};
@@ -9664,7 +9676,9 @@ function kbmk(n,a){var e=D.createElementNS(KBNS,n);for(var k in a)e.setAttribute
 function kbApply(){var g=kbg;if(!g)return;
  var gk=parseFloat(getComputedStyle(R).getPropertyValue('--gk'))||1,plain=R.classList.contains('plain');
  var a=KBBAR.blur*gk,ex=Math.max(0,gk*18-18)*.35,sb=Math.sqrt(a*a+ex*ex);
- var v=(!plain&&g.ok)?(''+'url(#'+g.f.id+') saturate('+KBBAR.sat+') brightness('+KBBAR.br+')'):'';
+ var ref=100;try{var _c=JSON.parse(localStorage.getItem('lg-cfg-v1')||'{}');if(_c.adv&&_c.adv.ref!=null)ref=+_c.adv.ref}catch(e){}
+ if(g.dm&&g.scale)g.dm.setAttribute('scale',(g.scale*ref/100).toFixed(1));
+ var v=(!plain&&g.ok&&!R.classList.contains('lgz'))?(''+'url(#'+g.f.id+') saturate('+KBBAR.sat+') brightness('+KBBAR.br+')'):'';
  K.style.backdropFilter=v;K.style.webkitBackdropFilter=v}
 function kbBuild(){var g=kbg;if(!g)return;
  var w=Math.round(K.offsetWidth),h=Math.round(K.offsetHeight);
@@ -10193,7 +10207,7 @@ function sq(w,h){var r=Math.min(w,h)*.42,k=r*.1,x=w-.5,y=h-.5;return 'M'+r+' .5H
 function uri(w,h,d,c){return 'url("data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'"><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="'+c+'" stop-opacity=".42"/><stop offset=".5" stop-color="'+c+'" stop-opacity=".06"/><stop offset="1" stop-color="'+c+'" stop-opacity=".24"/></linearGradient><path d="'+d+'" fill="none" stroke="url(#g)"/></svg>')+'")'}
 function shape(){}
 var pop=null;function unpop(){if(pop){pop.remove();pop=null}}
-function bubble(b,t){unpop();var r=b.getBoundingClientRect();pop=D.createElement('div');pop.id='ikb-pop';pop.textContent=t;D.body.appendChild(pop);
+function bubble(b,t){unpop();var r=b.getBoundingClientRect();pop=D.createElement('div');pop.id='ikb-pop';pop.className='glass';pop.textContent=t;D.body.appendChild(pop);
  var h=pop.offsetHeight,m=pop.offsetWidth/2+4;pop.style.left=Math.max(m,Math.min(innerWidth-m,r.left+r.width/2))+'px';pop.style.top=(r.top-h-6)+'px'}
 var base=draw;draw=function(){unpop();base();if(K.classList.contains('open'))sync(K.offsetHeight)};
 /* ---- اللمس ---- */
@@ -11074,12 +11088,89 @@ html[dir="ltr"] .if-tools{-webkit-mask-image:linear-gradient(to right,#000 calc(
 .if-wg3 .wt{font-size:13.5px}
 .if-pdf-fallback .card{background:var(--card);border-radius:34px;box-shadow:0 18px 50px var(--shadow),inset 0 0 0 .5px var(--hair)}
 .if-wg3 .wc{padding-inline:10px}
+
+/* ===== glass fix round: iNote fills, no menu dim, rectangular tool sheet ===== */
+/* Legibility round: at the default transparency (gt=70) the sheet fill is
+   ~.65 dark / ~.85 light and the menu ~.55 dark / ~.75 light, so background
+   text no longer ghosts through; the LGX shader mixes this fill over the
+   refracted backdrop, so refraction stays visible, just calmer. Both fills
+   scale with the transparency slider (--gt): 100 = clear, 0 = near-opaque.
+   Dialogs/welcome keep the plain iNote var(--glass-strong) fill. */
+:root{--if-sheet-fill:color-mix(in srgb,#fff min(92%,calc((100 - var(--gt,70))*2.83%)),transparent);
+ --if-menu-fill:color-mix(in srgb,#fff min(90%,calc((100 - var(--gt,70))*2.5%)),transparent);
+ --if-sheet-head:color-mix(in srgb,#fff min(94%,calc((100 - var(--gt,70))*3.13%)),transparent)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+ --if-sheet-fill:color-mix(in srgb,#000 min(92%,calc((100 - var(--gt,70))*2.17%)),transparent);
+ --if-menu-fill:color-mix(in srgb,#000 min(90%,calc((100 - var(--gt,70))*1.83%)),transparent);
+ --if-sheet-head:color-mix(in srgb,#000 min(94%,calc((100 - var(--gt,70))*3.1%)),transparent)}}
+:root[data-theme="dark"]{
+ --if-sheet-fill:color-mix(in srgb,#000 min(92%,calc((100 - var(--gt,70))*2.17%)),transparent);
+ --if-menu-fill:color-mix(in srgb,#000 min(90%,calc((100 - var(--gt,70))*1.83%)),transparent);
+ --if-sheet-head:color-mix(in srgb,#000 min(94%,calc((100 - var(--gt,70))*3.1%)),transparent)}
+#app{--menu-motion-fill:var(--if-menu-fill)}
+#app #menu,#app #wmenu{background:var(--if-menu-fill)!important}
+.if-sheet.glass{background:var(--if-sheet-fill)!important}
+.dlg-card.glass,.wl-card{background:var(--glass-strong)!important}
+html .menu,html .dlg-card,html .wl-card,html .ian-card,html .sheet,html .dr-menu,html .pop{
+ background:var(--glass-strong)!important}
+html #menu{background:var(--if-menu-fill)!important}
+/* (e) opening a menu never dims/darkens what is behind it (iNote scrim) */
+#scrim.open,.if-menu-scrim.on{background:transparent!important}
+/* (b) tool sheet: rectangular container floating clear of the dock,
+   name + X header, very light blur ONLY here (explicit exception) */
+.if-scrim{background:transparent!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;
+ align-items:flex-end;justify-content:center;box-sizing:border-box;
+ padding:calc(var(--ifile-safe-top) + 84px) 12px calc(var(--ifile-safe-bottom) + 102px + var(--if-kb,0px))}
+.if-sheet.glass{width:min(560px,100%);max-height:100%;margin:0;border-radius:28px;overflow:hidden;
+ -webkit-backdrop-filter:blur(6px) saturate(1.8);backdrop-filter:blur(6px) saturate(1.8);
+ box-shadow:0 24px 64px rgba(0,0,0,.38),inset 0 0 0 .5px var(--hair)}
+.if-sheet-h{flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;
+ padding:14px 16px 12px;cursor:default;background:var(--if-sheet-head);
+ border-bottom:.5px solid var(--sep)}
+.if-sheet-h .if-sheet-title{font-size:21px;font-weight:800;letter-spacing:-.2px;color:var(--fg);
+ min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.if-sheet-h .circle{width:42px;height:42px;flex:none}
+.if-sheet-b{padding:2px 14px 18px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.if-sheet-b .card{background:color-mix(in srgb,var(--card) 86%,transparent);border-radius:22px;box-shadow:none}
+.if-sheet-b .sec{margin:18px 4px 8px;font-size:16px}
+.if-sheet-b .if-dup-sec{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.if-tool-hint{margin:8px 4px 12px}
+.if-tool-btn{display:flex;width:100%;justify-content:center;align-items:center;gap:8px;
+ min-height:50px;margin:10px 0 0;font-size:15.5px;border-radius:99px;
+ background:color-mix(in srgb,var(--card) 88%,transparent);color:var(--fg)}
+.if-sheet-b .sec,.if-tool-hint{text-shadow:0 1px 10px var(--bg),0 0 3px var(--bg)}
+.if-tool-hint{background:color-mix(in srgb,var(--card) 72%,transparent);border-radius:16px;padding:10px 14px}
+.if-sheet-b .if-tool-btn:last-child{margin-bottom:4px}
+/* paths: one line, real ellipsis (never clipped mid-path by the card edge) */
+.if-sheet .row .sl{min-width:0}
+.if-sheet .row .sl small.if-path{display:block;white-space:nowrap;overflow:hidden;
+ text-overflow:ellipsis;direction:ltr;text-align:right;color:var(--fg2);font-size:12.5px;margin-top:3px}
+.if-sheet .row{padding:12px 14px}
+/* (a)(g) media glass (center control, image/video X, play badge): same
+   dark glass fill, alpha follows the transparency slider (--gt, 70 = .42) */
+.if-media-page .glass.btn,.if-image-page .glass.btn,.if-center-play,.if-play-badge{
+ background:color-mix(in srgb,#1c1c1e calc((100 - var(--gt,70))*1.4%),transparent);color:#fff}
+.if-center-play{box-shadow:0 18px 44px rgba(0,0,0,.35),inset 0 0 0 .5px rgba(255,255,255,.35)}
+.if-vid-err-card{background:color-mix(in srgb,#1c1c1e calc((100 - var(--gt,70))*1.83%),transparent)}
+/* (d) keyboard fill follows the transparency slider; 70 = iNote's 68% card */
+html #ikb{background:color-mix(in srgb,var(--card) min(96%,calc((100 - var(--gt,70))*2.27%)),transparent)!important}
+html #ikb-pop{background:var(--glass-strong)}
+/* (h) thumbnails: icon shows while loading / on failure, never a black box;
+   the image fades in only once it really loaded */
+.if-thumb-wrap img{opacity:0;transition:opacity .3s ease;background:transparent}
+.if-play-badge{z-index:2}
+.if-thumb-wrap img.if-thumb-on{opacity:1}
+.if-thumb,.if-thumb-sm{background:transparent}
+/* glass control sliders (strength + transparency) reuse the LG row language */
+.if-lgctl .lgar{border-top:0}
+.if-lgctl input[type=range]{width:100%;height:34px;margin:0;accent-color:var(--acc);background:none}
+@media (prefers-reduced-motion:reduce){.if-thumb-wrap img{transition:none}}
 </style>
 <script id="ifile-main">
 /* ===== iFile 1.200.00 — file manager layer (same components, no new visual language) ===== */
 (function(){
 'use strict';
-var VER='1.200.01';
+var VER='1.200.02';
 var $=function(id){return document.getElementById(id)};
 var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
 var ic=function(n,c){return '<svg class="ic '+(c||'')+'" aria-hidden="true"><use href="#i-'+n+'"/></svg>'};
@@ -11490,8 +11581,8 @@ var sheetStack=[];
 function closeTopSheet(){var f=sheetStack.pop();if(f){f();return true}return false}
 function openSheet(title,bodyHTML){
   var wrap=document.createElement('div');wrap.className='if-scrim';
-  wrap.innerHTML='<div class="card if-sheet glass" role="dialog" aria-modal="true">'+
-    '<div class="row st if-sheet-h"><span class="sec" style="margin:0">'+esc(title)+'</span>'+
+  wrap.innerHTML='<div class="card if-sheet glass" role="dialog" aria-modal="true" aria-label="'+esc(title)+'">'+
+    '<div class="if-sheet-h"><span class="if-sheet-title">'+esc(title)+'</span>'+
     '<button type="button" class="glass btn circle if-x" aria-label="إغلاق">'+ic('x')+'</button></div>'+
     '<div class="if-sheet-b">'+bodyHTML+'</div></div>';
   $('app').appendChild(wrap);
@@ -11591,32 +11682,51 @@ function openFullPage(o){
   }
   page.innerHTML='<div class="scroll if-page-scroll">'+(o.body||'')+'</div><div class="edge-top"></div>'+top;
   $('app').appendChild(page);
+  var below=pageStack.length?pageStack[pageStack.length-1].el:(document.querySelector('.page.show')||$('pRoot'));
   var closed=false;
   var api={el:page,body:page.querySelector('.if-page-scroll'),top:page.querySelector('.if-page-top'),
     close:function(instant){
       if(closed)return;closed=true;
       var ix=pageStack.indexOf(api);if(ix>-1)pageStack.splice(ix,1);
       if(o.onClose)try{o.onClose()}catch(e){}
+      if(window.ifileLiquid)try{ifileLiquid.stop(page)}catch(e){}
       if(src)src.classList.remove('ifile-liquid-source');
-      if(instant||!page.animate){page.remove();return}
-      /* close: previous slide fadeOut (same as note close) */
-      var rtl=(document.documentElement.dir||document.body.dir)==='rtl',sx=rtl?-1:1;
+      if(instant||!page.animate||(window.ifileLiquid&&!ifileLiquid.enabled())){page.remove();return}
+      /* close: iNote note close exactly — previous slide (fadeOut), not
+         shrink-to-widget; X ghost fades on its own, page below slides in */
+      var rtl=getComputedStyle(document.documentElement).direction==='rtl'||getComputedStyle(document.body).direction==='rtl',sx=rtl?-1:1,bb=null,g=null;
+      try{bb=page.querySelector('.topbar .btn.circle');
+        if(bb&&bb.animate){var br=bb.getBoundingClientRect();g=bb.cloneNode(true);g.removeAttribute('id');
+          g.style.cssText+=';position:fixed;left:'+br.left+'px;top:'+br.top+'px;width:'+br.width+'px;height:'+br.height+'px;margin:0;z-index:9999;pointer-events:none;transform:none;';
+          document.body.appendChild(g);bb.style.visibility='hidden';
+          var ga=g.animate([{opacity:1},{opacity:.6,offset:.45},{opacity:0}],{duration:560,easing:'ease-out',fill:'forwards'});
+          ga.onfinish=function(){g.remove()};setTimeout(function(){if(g)g.remove()},700)}
+      }catch(e){}
+      if(below&&below!==page){below.classList.remove('under','recede');below.style.transform='';below.style.transition='';
+        if(below.animate)below.animate([{transform:'translateX('+(sx*-16)+'%)',opacity:.6},{transform:'none',opacity:1}],{duration:420,easing:'cubic-bezier(.32,.72,0,1)'})}
       page.style.pointerEvents='none';
-      var a=page.animate([{transform:'none',opacity:1,filter:'none'},
-        {transform:'translateX('+(sx*100)+'%)',opacity:.35,filter:'none'}],
+      var st=(page.style.transform&&page.style.transform!=='none')?page.style.transform:'none';
+      var a=page.animate([{transform:st,opacity:1},
+        {transform:'translateX('+(sx*100)+'%)',opacity:.35}],
         {duration:400,easing:'cubic-bezier(.32,.72,0,1)',fill:'forwards'});
       var done=function(){page.remove()};
       if(a)a.onfinish=done;setTimeout(done,560);
     }};
   pageStack.push(api);
   var x=page.querySelector('.if-page-x');if(x)x.addEventListener('click',function(){api.close()});
-  /* hero open: source hidden same frame, clip inset from source */
+  /* open: iNote note-open exactly (liquid pageIn) — the widget/card hides
+     in the same task the morph starts, the backdrop skin takes the widget
+     color, content + X fade in on the note timings */
+  if(src&&!o.noHero&&window.ifileLiquid&&below&&ifileLiquid.pageIn(page,below,r,src)){
+    if(o.onMount)o.onMount(api);
+    return api;
+  }
   if(src)src.classList.add('ifile-liquid-source');
   var cardCol='var(--card)';
   try{cardCol=getComputedStyle(document.documentElement).getPropertyValue('--card').trim()||cardCol}catch(e){}
   var bgCol='var(--bg)';
   try{bgCol=getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()||bgCol}catch(e){}
-  if(page.animate&&!o.noHero){
+  if(page.animate&&!o.noHero&&(!window.ifileLiquid||ifileLiquid.enabled())){
     var hero=page.animate([{clipPath:inset(r,rad),backgroundColor:o.heroColor||cardCol},
       {clipPath:'inset(0px 0px 0px 0px round 0px)',backgroundColor:o.pageColor||bgCol}],
       {duration:640,easing:'cubic-bezier(.22,1,.36,1)'});
@@ -11822,42 +11932,76 @@ function renderFiles(){
   loadThumbs();
   renderSelBar();
 }
+function thumbBlack(img){
+  try{
+    var c=document.createElement('canvas');c.width=c.height=8;
+    var x=c.getContext('2d');x.drawImage(img,0,0,8,8);
+    var d=x.getImageData(0,0,8,8).data,sum=0;
+    for(var i=0;i<d.length;i+=4)sum+=d[i]+d[i+1]+d[i+2];
+    return sum/(64*3)<6; /* essentially pure black = failed video thumb */
+  }catch(e){return false}
+}
+function captureVideoThumb(url,path){
+  return new Promise(function(resolve){
+    var v=document.createElement('video');
+    v.muted=true;v.playsInline=true;v.preload='metadata';v.crossOrigin='anonymous';v.src=url;
+    var done=false;
+    function finish(data){if(done)return;done=true;v.removeAttribute('src');resolve(data)}
+    v.addEventListener('loadeddata',function(){try{v.currentTime=Math.min(.4,(v.duration||1)/2)}catch(err){finish(null)}});
+    v.addEventListener('seeked',function(){
+      try{
+        var c=document.createElement('canvas');c.width=320;c.height=320;
+        var ctx=c.getContext('2d'),sz=Math.min(v.videoWidth,v.videoHeight)||320;
+        ctx.drawImage(v,(v.videoWidth-sz)/2,(v.videoHeight-sz)/2,sz,sz,0,0,320,320);
+        finish(c.toDataURL('image/jpeg',.72));
+      }catch(err){finish(null)}
+    });
+    v.addEventListener('error',function(){finish(null)},true);
+    setTimeout(function(){finish(null)},6000);
+  });
+}
 function loadThumbs(){
   if(!state.thumbs)return;
   document.querySelectorAll('[data-thumb]').forEach(function(img){
     var path=img.getAttribute('data-thumb'),kind=img.getAttribute('data-thumb-kind');
-    img.onerror=function(){img.remove()};
+    if(img.dataset.thumbWired)return;img.dataset.thumbWired='1';
+    function show(url){
+      document.querySelectorAll('[data-thumb]').forEach(function(i){
+        if(i.getAttribute('data-thumb')===path&&i.src!==url)i.src=url});
+    }
+    img.onload=function(){
+      if(kind==='video'&&thumbBlack(img)){ /* native black placeholder: capture a real frame instead */
+        delete thumbCache[path];
+        var e0=findEntry(path)||{path:path,name:baseOf(path),mime:mimeOf(path)};
+        var full=mediaUrl(e0);
+        if(full)captureVideoThumb(full,path).then(function(data){
+          if(data){thumbCache[path]=data;img.src=data}else img.remove()});
+        else img.remove();
+        return;
+      }
+      thumbCache[path]=img.src;img.classList.add('if-thumb-on');
+    };
+    img.onerror=function(){
+      delete thumbCache[path];
+      var e1=findEntry(path)||{path:path,name:baseOf(path),mime:mimeOf(path)};
+      if(kind==='video'){
+        var full=mediaUrl(e1);
+        if(full){captureVideoThumb(full,path).then(function(data){
+          if(data){thumbCache[path]=data;img.src=data}else img.remove()});return}
+      }
+      img.remove(); /* file icon + play badge show through: no black box */
+    };
     if(thumbCache[path]){img.src=thumbCache[path];return}
     var e=findEntry(path)||{path:path,name:baseOf(path),mime:mimeOf(path)};
     var tu=mediaUrl(e,true);
-    if(tu){thumbCache[path]=tu;img.src=tu;return}
+    if(tu){img.src=tu;return}
     readBlob(e).then(function(b){
-      if(kind!=='video'){
-        var url=URL.createObjectURL(b);thumbCache[path]=url;
-        document.querySelectorAll('[data-thumb]').forEach(function(i){if(i.getAttribute('data-thumb')===path)i.src=url});
-        return;
-      }
-      /* web video thumbnail: capture a real frame */
-      var vurl=URL.createObjectURL(b),v=document.createElement('video');
-      v.muted=true;v.playsInline=true;v.preload='metadata';v.src=vurl;
-      var done=false;
-      function finish(data){
-        if(done)return;done=true;URL.revokeObjectURL(vurl);
-        if(!data)return;
-        thumbCache[path]=data;
-        document.querySelectorAll('[data-thumb]').forEach(function(i){if(i.getAttribute('data-thumb')===path)i.src=data});
-      }
-      v.addEventListener('loadeddata',function(){try{v.currentTime=Math.min(.4,(v.duration||1)/2)}catch(err){finish(null)}});
-      v.addEventListener('seeked',function(){
-        try{
-          var c=document.createElement('canvas');c.width=320;c.height=320;
-          var ctx=c.getContext('2d'),s=Math.min(v.videoWidth,v.videoHeight)||320;
-          ctx.drawImage(v,(v.videoWidth-s)/2,(v.videoHeight-s)/2,s,s,0,0,320,320);
-          finish(c.toDataURL('image/jpeg',.72));
-        }catch(err){finish(null)}
+      if(kind!=='video'){show(URL.createObjectURL(b));return}
+      var vurl=URL.createObjectURL(b);
+      captureVideoThumb(vurl,path).then(function(data){
+        URL.revokeObjectURL(vurl);
+        if(data)show(data);
       });
-      v.addEventListener('error',function(){finish(null)},true);
-      setTimeout(function(){finish(null)},6000);
     }).catch(function(){});
   });
 }
@@ -12169,7 +12313,7 @@ function videoPage(e,source){
     var url=nativeUrl||URL.createObjectURL(b);
     var pg=openFullPage({title:displayName(e),source:source,cls:'if-media-page',hideTitle:true,heroColor:'#000',pageColor:'#000',
       topActions:'<button type="button" class="glass btn circle if-vid-fs" aria-label="ملء الشاشة أفقيًا"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>'+pageMenuBtn(),
-      body:'<div class="if-video-wrap"><video src="'+url+'" playsinline '+(state.loopVideo?'loop ':'')+(state.autoplay===false?'':'autoplay')+'></video>'+
+      body:'<div class="if-video-wrap"><video src="'+url+'" playsinline preload="auto"'+(thumbCache[e.path]?' poster="'+thumbCache[e.path]+'"':'')+' '+(state.loopVideo?'loop ':'')+(state.autoplay===false?'':'autoplay')+'></video>'+
         '<button type="button" class="glass if-center-play" aria-label="تشغيل / إيقاف مؤقت"></button></div>',
       onClose:function(){if(!nativeUrl)setTimeout(function(){URL.revokeObjectURL(url)},500)}});
     var v=pg.body.querySelector('video'),center=pg.body.querySelector('.if-center-play'),hideT=0;
@@ -12193,6 +12337,7 @@ function videoPage(e,source){
       if(ev.target.closest('.if-center-play,.if-vid-err'))return;
       showCenter();
     });
+    v.addEventListener('seeked',function(){if(window.LGX&&LGX.active)LGX.invalidate()});
     v.addEventListener('play',function(){if(center.classList.contains('on'))showCenter()});
     v.addEventListener('pause',function(){if(center.classList.contains('on'))showCenter()});
     v.addEventListener('ended',showCenter);
@@ -12513,7 +12658,7 @@ function renderTools(){
 function toolEntryRow(e,i,extra){
   return '<div class="row fr" data-tpath="'+esc(e.path)+'" style="--i:'+Math.min(i,14)+'">'+(thumbHTML(e,'row')||fileIcon(e,'sm'))+
     '<span class="sl" style="flex:1;min-width:0"><span class="fn nt if-name">'+esc(displayName(e))+'</span>'+
-    '<small>'+esc(fmtSize(e.size)+' · '+parentOf(e.path))+'</small></span>'+(extra||'')+'</div>';
+    '<small class="if-path" title="'+esc(e.path)+'">'+esc(fmtSize(e.size)+' · '+parentOf(e.path))+'</small></span>'+(extra||'')+'</div>';
 }
 function wireToolRows(sh,all){
   loadThumbs();
@@ -12608,7 +12753,7 @@ function openTool(kind){
       var waste=dups.reduce(function(a,g){return a+g[0].size*(g.length-1)},0);
       body=dups.length?'<p class="if-tool-hint">'+dups.length+' مجموعة مكررة · يمكن توفير '+fmtSize(waste)+'</p>'+
         dups.map(function(g,gi){
-          return '<div class="sec">'+esc(g[0].name)+' · '+fmtSize(g[0].size)+' × '+g.length+'</div><div class="card">'+
+          return '<div class="sec if-dup-sec">'+esc(g[0].name)+' · '+fmtSize(g[0].size)+' × '+g.length+'</div><div class="card">'+
             g.map(function(e,i){return toolEntryRow(e,i)}).join('')+'</div>'+
             '<button type="button" class="tlch if-tool-btn" data-duphash="'+gi+'">'+ic('shield')+'تحقق بالبصمة SHA-256</button>'+
             '<button type="button" class="tlch if-tool-btn" data-dupdel="'+gi+'">'+ic('trash')+'تحقق بالبصمة ثم حذف النسخ الزائدة</button>';
@@ -13112,9 +13257,72 @@ function emptyDirsTool(){
 }
 
 /* ---------- wiring ---------- */
+/* ---------- Liquid Glass user control: strength + transparency ----------
+   Strength = cfg.adv.ref (same value the advanced slider edits);
+   transparency = cfg.gt. Both live + persisted through the app cfg.
+   At gt=70 the glass tokens are iNote's exact fills; the slider scales
+   their alpha (100 = fully transparent, 0 = near-opaque). */
+var glassCtlKey='';
+function glassDark(){
+  var r=document.documentElement,t=r.getAttribute('data-theme');
+  return t==='dark'||(t!=='light'&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches);
+}
+function applyGlassCtl(){
+  var GB=window.__ifileGlassBridge;if(!GB||!GB.cfg)return;
+  var cfg=GB.cfg(),r=document.documentElement,gt=GB.gtv(),dark=glassDark(),plain=r.classList.contains('plain');
+  var key=gt+'|'+dark+'|'+plain;
+  if(key===glassCtlKey)return;glassCtlKey=key;
+  if(plain){r.style.removeProperty('--glass');r.style.removeProperty('--glass-strong')}
+  else{
+    var f=Math.max(0,(100-gt)/30);
+    var base=dark?[[0,0,0,.16],[0,0,0,.32]]:[[255,255,255,.30],[255,255,255,.58]];
+    r.style.setProperty('--glass','rgba('+base[0][0]+','+base[0][1]+','+base[0][2]+','+Math.min(.92,base[0][3]*f).toFixed(3)+')');
+    r.style.setProperty('--glass-strong','rgba('+base[1][0]+','+base[1][1]+','+base[1][2]+','+Math.min(.92,base[1][3]*f).toFixed(3)+')');
+  }
+  var st=$('ifLgStrength'),tr=$('ifLgTrans');
+  if(st&&document.activeElement!==st){st.value=GB.adv().ref;var v=st.parentElement.querySelector('.val');if(v)v.textContent=GB.adv().ref+'%'}
+  if(tr&&document.activeElement!==tr){tr.value=gt;var v2=tr.parentElement.querySelector('.val');if(v2)v2.textContent=gt+'%'}
+  if(window.LGX&&LGX.active)LGX.dirtyAll();
+}
+function glassCtl(){
+  var GB=window.__ifileGlassBridge;if(!GB||!GB.cfg)return;
+  applyGlassCtl();
+  new MutationObserver(applyGlassCtl).observe(document.documentElement,
+    {attributes:true,attributeFilter:['class','data-theme','style']});
+  if(window.matchMedia)try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',function(){glassCtlKey='';applyGlassCtl()})}catch(e){}
+  var page=$('pLG');if(!page||$('ifLgStrength'))return;
+  var card=document.createElement('div');
+  card.className='card if-lgctl';card.style.marginTop='10px';
+  card.innerHTML=
+    '<div class="row st lgar"><div class="lgah"><span>قوة الانكسار</span><b class="val">'+GB.adv().ref+'%</b></div>'+
+    '<input type="range" id="ifLgStrength" min="0" max="200" step="1" value="'+GB.adv().ref+'" aria-label="قوة الانكسار"></div>'+
+    '<div class="row st lgar"><div class="lgah"><span>شفافية الزجاج</span><b class="val">'+GB.gtv()+'%</b></div>'+
+    '<input type="range" id="ifLgTrans" min="0" max="100" step="1" value="'+GB.gtv()+'" aria-label="شفافية الزجاج"></div>';
+  var cap=page.querySelector('.lgcap');
+  if(cap&&cap.parentNode)cap.parentNode.insertBefore(card,cap);
+  else{var sc=page.querySelector('.scroll');if(sc)sc.appendChild(card)}
+  var saveT=0;
+  function saveSoon(){clearTimeout(saveT);saveT=setTimeout(function(){GB.saveCfg()},250)}
+  card.querySelector('#ifLgStrength').addEventListener('input',function(){
+    var cfg=GB.cfg(),a={},k,adv=GB.adv();
+    for(k in adv)a[k]=adv[k];
+    a.ref=+this.value;cfg.adv=a;GB.advC();
+    this.parentElement.querySelector('.val').textContent=this.value+'%';
+    var advSlider=document.querySelector('.lga[data-k="ref"]');
+    if(advSlider){advSlider.value=this.value;var av=advSlider.parentElement.querySelector('.val');if(av)av.textContent=this.value+'%'}
+    GB.applyCfg();saveSoon();
+  });
+  card.querySelector('#ifLgTrans').addEventListener('input',function(){
+    var cfg=GB.cfg();cfg.gt=+this.value;
+    this.parentElement.querySelector('.val').textContent=this.value+'%';
+    var t=$('lgT');if(t)t.value=this.value;
+    GB.applyCfg();glassCtlKey='';applyGlassCtl();saveSoon();
+  });
+}
 function init(){
   document.title='iFile';
   keyboardLift();
+  try{glassCtl()}catch(e){}
   sFiles=$('sFiles');
   window.__ifileTools=renderTools;
   window.__ifileSettings=ensureSettings;
